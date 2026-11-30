@@ -52,7 +52,54 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local_demo/reset.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local_demo/reset.ps1 -DeleteData
 ```
 
-## 3. Tài liệu chi tiết
+## 3. Quy trình sau khi chạy xong DAG E2E (Power BI & Dự báo)
+
+DAG `rice_lakehouse_end_to_end_pipeline` ([`dags/dag_end_to_end_pipeline.py`](dags/dag_end_to_end_pipeline.py)) chạy lần lượt `Bronze -> Silver -> Gold -> export_marts`. Ở bước cuối `export_marts`, hệ thống đã tự xuất sẵn dữ liệu ra thư mục `exports/` trên máy host:
+
+- **Power BI:** 1 thư mục bundle mới trong `exports/powerbi/<batch>_<timestamp>_<hash>/` (11 CSV + `export_manifest.json`).
+- **Dự báo (Forecasting):** `exports/forecast/gold_prices_monthly.csv`, `exports/forecast/forecasting_mart.csv` và `exports/forecast/dq19_mart_report.json`.
+
+### 3.1. Cập nhật & xem báo cáo Power BI
+
+Power BI dùng chế độ **CSV Import** (không live-query từ Gold), nên cần trỏ report sang bundle mới nhất:
+
+```powershell
+# 1. Lấy đường dẫn bundle mới nhất và kiểm tra toàn vẹn
+$bundle = (Get-ChildItem .\exports\powerbi -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
+echo $bundle
+python -m jobs.analytics.export_powerbi --verify "$bundle"
+
+# 2. Mở Power BI Desktop
+Invoke-Item .\powerbi\TLCN_Rice_Analytics.pbix
+```
+
+Trong Power BI Desktop:
+1. Vào **Home → Transform data → Edit parameters**.
+2. Đổi parameter **`ExportFolder`** sang đường dẫn `$bundle` vừa in ra (dùng chung 1 parameter cho toàn bộ bảng, không sửa path từng CSV).
+3. Chọn **OK → Close & Apply → Refresh** để nạp dữ liệu mới cho 5 trang (`p01`–`p05`), sau đó bấm **Save**.
+
+> Nếu cần xuất lại Power BI marts thủ công mà không chạy lại DAG, dùng `python -m jobs.analytics.build_powerbi_marts`. Chi tiết xem tại [hướng dẫn Power BI](docs/powerbi/REPORT_IMPLEMENTATION.md).
+
+### 3.2. Chạy pipeline Dự báo giá gạo (Forecasting)
+
+Task `export_marts` mới chỉ tạo `forecasting_mart.csv`, chưa chạy huấn luyện/dự báo mô hình. Để chạy trọn bộ **Naive Baseline → SARIMA → XGBoost → tổng hợp biểu đồ/chỉ số → kiểm tra chéo DQ19**:
+
+```powershell
+# Chạy từ forecasting_mart.csv vừa được DAG E2E xuất ra
+python -m jobs.forecasting.run_pipeline --from mart
+
+# (Tùy chọn) Dùng --from raw-csv để build lại mart từ gold_prices_monthly.csv,
+# hoặc --from gold để trích xuất lại trực tiếp từ Trino/Gold
+```
+
+Kết quả được lưu trong `exports/forecast/`:
+- **Tổng hợp dự báo & chỉ số:** `exports/forecast/forecast_predictions.csv`, `exports/forecast/forecast_metrics.csv`.
+- **Chi tiết từng mô hình:** `exports/forecast/models/` (`naive_*`, `sarima_*`, `xgb_*`, `xgb_report.md`).
+- **Biểu đồ đánh giá & Feature Importance:** `exports/forecast/summary/fig0`–`fig4*.png`.
+- **Báo cáo kiểm tra chất lượng DQ19:** `exports/forecast/dq19_cross_audit_report.json`.
+- **Xem trực quan trên Notebook:** [`notebooks/forecasting/01_forecast_summary.ipynb`](notebooks/forecasting/01_forecast_summary.ipynb) và [`notebooks/forecasting/rice_price_forecasting_sarima.ipynb`](notebooks/forecasting/rice_price_forecasting_sarima.ipynb).
+
+## 4. Tài liệu chi tiết
 
 - [Hướng dẫn trình diễn & chạy E2E từ đầu](docs/silver/demo_guide.md)
 - [Tổng quan tầng Silver & 9 nguồn dữ liệu](docs/silver/README.md)
