@@ -1,8 +1,3 @@
-"""Mô hình dự báo giá gạo hàng tháng SARIMA theo quy trình 5 bước Box-Jenkins.
-
-Các hàm được viết phẳng (plain functions), ngắn gọn, có giải thích ý nghĩa thống kê bằng tiếng Việt
-để sinh viên dễ học và trình bày trước Hội đồng bảo vệ đồ án.
-"""
 from __future__ import annotations
 
 import itertools
@@ -16,10 +11,7 @@ from statsmodels.tsa.stattools import adfuller, kpss
 
 
 def check_stationarity(series: pd.Series) -> dict:
-    """Bước 1 Box-Jenkins: Kiểm định tính dừng bằng cặp kiểm định đối ngẫu ADF và KPSS.
-
-    - ADF (Augmented Dickey-Fuller): H0 = Chuỗi KHÔNG dừng (có nghiệm đơn vị). Cần p-value < 0.05 để bác bỏ H0.
-    - KPSS: H0 = Chuỗi DỪNG quanh mức trung bình. Cần p-value >= 0.05 để chấp nhận H0.
+    """Bước 1: Kiểm định tính dừng bằng cặp kiểm định đối ngẫu ADF và KPSS.
     """
     clean = series.dropna().astype(float)
     adf_stat, adf_p, adf_lags, adf_nobs, adf_crit, _ = adfuller(clean, autolag="AIC")
@@ -52,8 +44,6 @@ def check_stationarity(series: pd.Series) -> dict:
 
 def split_train_test(series: pd.Series, test_months: int = 12) -> tuple[pd.Series, pd.Series]:
     """Bước 2: Chia tập Huấn luyện (Train) và Kiểm thử (Test) theo đúng thứ tự thời gian.
-
-    Tuyệt đối không dùng random shuffle để tránh rò rỉ dữ liệu tương lai (data leakage).
     """
     if test_months <= 0 or test_months >= len(series):
         raise ValueError(f"test_months={test_months} không hợp lệ với chuỗi dài {len(series)} tháng")
@@ -101,8 +91,6 @@ def grid_search_sarima(
     use_log: bool = True,
 ) -> dict:
     """Bước 3 Box-Jenkins: Tìm lưới tham số SARIMA(p,d,q)(P,D,Q,m) có chỉ số AIC thấp nhất.
-
-    Biến đổi `np.log(train)` giúp ổn định phương sai khi giá gạo có những đợt biến động mạnh.
     """
     y = np.log(train.astype(float)) if use_log else train.astype(float)
     records = []
@@ -143,6 +131,7 @@ def grid_search_sarima(
         "best_bic": float(best["BIC"]),
         "total_evaluated": len(ranking),
         "top_5": ranking.head(5),
+        "top_10": ranking.head(10),
     }
 
 
@@ -154,10 +143,6 @@ def fit_and_forecast(
     use_log: bool = True,
 ) -> tuple[pd.DataFrame, dict]:
     """Bước 4 & 5 Box-Jenkins: Ước lượng SARIMA, kiểm định phần dư Ljung-Box và dự báo `horizon` tháng tới.
-
-    - Ljung-Box test tại trễ 12: H0 = Phần dư là nhiễu trắng (White Noise, không còn tự tương quan).
-      Nếu `ljung_box_pvalue >= 0.05`, mô hình đã trích xuất hết thông tin trong chuỗi.
-    - Nếu dùng `use_log=True`, kết quả dự báo và khoảng tin cậy 95% được biến đổi ngược bằng `np.exp()`.
     """
     y = np.log(series.astype(float)) if use_log else series.astype(float)
     with warnings.catch_warnings():

@@ -10,8 +10,7 @@ import pandas as pd
 from sklearn.model_selection import TimeSeriesSplit
 from statsmodels.tsa.statespace.sarimax import SARIMAX
 
-from forecasting.data_loader import load_series_from_mart
-from forecasting.mart import TRAIN_END, check_dq19, warmup_target
+from forecasting.mart import TRAIN_END, check_dq19, load_series_from_mart, warmup_target
 from forecasting.metrics import evaluate_predictions, validate_model_predictions
 from forecasting.sarima import rolling_backtest_sarima, run_sarima_pipeline, split_train_test
 from forecasting.xgboost_model import (

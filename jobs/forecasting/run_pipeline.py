@@ -62,7 +62,6 @@ def run_pipeline(
     ])
 
     run_sarima.main([
-        "--source", "mart",
         "--mart-csv", str(active_mart),
         "--output-dir", str(out_dir),
     ])

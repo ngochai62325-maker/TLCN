@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""CLI chạy mô hình dự báo giá gạo hàng tháng SARIMA và tích hợp kết quả vào exports/forecast/."""
 from __future__ import annotations
 
 import argparse
@@ -7,13 +6,11 @@ import json
 from pathlib import Path
 import sys
 
-import pandas as pd
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from forecasting.data_loader import load_monthly_rice_price, load_series_from_mart  # noqa: E402
+from forecasting.mart import load_series_from_mart  # noqa: E402
 from forecasting.metrics import (  # noqa: E402
     build_prediction_frame,
     evaluate_predictions,
@@ -43,11 +40,7 @@ __all__ = [
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", choices=["mart", "raw", "trino"], default="mart", help="Nguồn dữ liệu: 'mart' (forecasting_mart.csv), 'raw' (Excel WB) hoặc 'trino' (Gold)")
     parser.add_argument("--mart-csv", type=Path, default=DEFAULT_MART_CSV, help="Đường dẫn file forecasting_mart.csv của nhóm")
-    parser.add_argument("--series", default="Rice, Viet Namese 5%", help="Tên chuỗi giá gạo trong World Bank Pink Sheet")
-    parser.add_argument("--start-date", default="2010-01-01", help="Ngày bắt đầu cửa sổ huấn luyện (mặc định 2010-01-01 theo chuẩn nhóm)")
-    parser.add_argument("--test-months", type=int, default=36, help="Số tháng kiểm thử (mặc định 36 tháng: 2023-01 -> 2025-12 theo chuẩn nhóm)")
     parser.add_argument("--horizon", type=int, default=12, help="Số tháng dự báo tương lai sau năm 2025")
     parser.add_argument("--no-log", action="store_true", help="Tắt phép biến đổi logarit tự nhiên trước khi khớp SARIMA")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUT_DIR, help="Thư mục lưu kết quả (mặc định: exports/forecast)")
@@ -59,17 +52,8 @@ def main(argv: list[str] | None = None) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     models_dir.mkdir(parents=True, exist_ok=True)
 
-    mart_df = None
-    if args.source == "mart" and Path(args.mart_csv).is_file():
-        series, mart_df, meta = load_series_from_mart(Path(args.mart_csv))
-        test_months = meta["test_months"]
-    else:
-        start_date = None if str(args.start_date).strip().lower() in ("none", "null", "") else args.start_date
-        raw_source = "raw" if args.source == "mart" else args.source
-        series, meta = load_monthly_rice_price(series_name=args.series, source=raw_source, start_date=start_date)
-        test_months = args.test_months
-        if Path(args.mart_csv).is_file():
-            mart_df = pd.read_csv(args.mart_csv)
+    series, mart_df, meta = load_series_from_mart(Path(args.mart_csv))
+    test_months = meta["test_months"]
 
     result = run_sarima_pipeline(series, test_months=test_months, horizon=args.horizon, use_log=use_log)
 

@@ -5,7 +5,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from forecasting.data_loader import load_from_raw_excel
 from forecasting.sarima import (
     check_stationarity,
     evaluate_metrics,
@@ -80,14 +79,6 @@ def test_fit_and_forecast_returns_confidence_intervals_and_diagnostics(synthetic
     assert (fc_df["lower_95"] < fc_df["forecast"]).all()
     assert (fc_df["forecast"] < fc_df["upper_95"]).all()
     assert 0.0 <= diag["ljung_box_pvalue"] <= 1.0
-
-
-def test_load_from_raw_excel_verified_201_clean_months():
-    series, meta = load_from_raw_excel(series_name="Rice, Viet Namese 5%", start_date="2009-04-01")
-    assert len(series) == 201
-    assert meta["missing_count"] == 0
-    assert meta["raw_total_months"] == 265
-    assert meta["raw_missing_count"] == 11
 
 
 def test_rolling_backtest_sarima_returns_exact_test_horizon(synthetic_seasonal_series):
