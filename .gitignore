@@ -53,4 +53,16 @@ exports/powerbi/
 *.abf
 *.pbip.bak
 
+docx_tlcn.drawio.xml
+
+dfd_level_1.drawio.xml
+
+dfd_level_0.drawio.xml
+
 data/raw/faostat/Trade_DetailedTradeMatrix_E_All_Data_(Normalized)/rice_trade_data.csv
+
+powerbi\HUONG_DAN_XAY_DUNG_POWERBI_v2.md
+
+Rice_Analytics_v2.pbix
+
+

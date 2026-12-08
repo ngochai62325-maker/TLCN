@@ -1,0 +1,5 @@
+expression ExportFolder = "C:\Users\hoang\source\repos\final term\tieu luan chuyen nganh\source\refactor\exports\powerbi\5685394022d9_20261113T155123Z_cbf3266e" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: dfccacd8-c940-5109-ba77-84568b2a34fc
+
+	annotation PBI_ResultType = Text
+

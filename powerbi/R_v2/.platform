@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Report",
+    "displayName": "Rice_Analytics_v2"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "9eb0534b-57c3-5149-9f57-8c9f40a82b55"
+  }
+}
