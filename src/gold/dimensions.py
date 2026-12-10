@@ -17,7 +17,10 @@ import calendar
 from datetime import date, timedelta
 from functools import reduce
 
-from pyspark.sql import functions as F, types as T
+try:
+    from pyspark.sql import functions as F
+except ImportError:
+    F = None
 
 from gold.keys import canonical_json, key, spark_json, spark_key, spark_value_json
 from gold.spec import metric_rule, PRICE_UNITS, ROOT
@@ -82,7 +85,7 @@ def series_key(source):
 
 def sources_dimension(spark):
     import yaml
-    from silver.local_profile import DATASETS
+    from silver.framework import DATASETS
     registry = yaml.safe_load((ROOT / "config/ingestion/source_registry.yaml").read_text(encoding="utf-8"))["sources"]
     return spark.createDataFrame([(key("dim_source_system", [s]), s, registry[s]["provider"], registry[s]["dataset"]) for s in DATASETS], "source_system_key string, source_id string, provider string, dataset_label string")
 

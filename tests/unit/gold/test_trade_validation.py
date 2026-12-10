@@ -188,7 +188,7 @@ def test_consumer_trade_uses_verified_bucket_before_limit():
     from contextlib import contextmanager
     from gold.consumer import query
     from gold.views import expected_schema, VIEW_NAMES
-    from test_semantic_delivery import published
+    from tests.unit.gold.test_semantic_delivery import published
     manifest=published()
     @contextmanager
     def window(): yield manifest

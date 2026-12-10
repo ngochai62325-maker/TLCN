@@ -2,10 +2,35 @@
 from pathlib import Path
 import sys
 
-import pendulum
-from airflow import DAG
-from airflow.decorators import task
-from airflow.operators.empty import EmptyOperator
+try:
+    import pendulum
+    from airflow import DAG
+    from airflow.decorators import task
+    from airflow.operators.empty import EmptyOperator
+except ImportError:  # Allow importing DAG metadata on Windows host without Airflow.
+    class _Stub:
+        def __init__(self, *a, **kw):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def __rshift__(self, other):
+            return other
+
+        def __rrshift__(self, other):
+            return self
+
+    class _TaskStub(_Stub):
+        def override(self, **kw):
+            return lambda fn: (lambda *a, **kw2: _Stub())
+
+    DAG = EmptyOperator = _Stub
+    task = lambda **kw: (lambda fn: _TaskStub())
+    pendulum = type("pendulum", (), {"datetime": staticmethod(lambda *a, **kw: None)})()
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))

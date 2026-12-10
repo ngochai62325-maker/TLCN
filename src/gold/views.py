@@ -73,7 +73,11 @@ def trino_json(url, data=None, headers=None, timeout=15):
 
 
 def trino_endpoint():
-    return "http://" + os.environ.get("TRINO_HOST", "trino") + ":" + os.environ.get("TRINO_PORT", "8080")
+    if os.environ.get("TRINO_URL"):
+        return os.environ["TRINO_URL"].rstrip("/")
+    default_host = "127.0.0.1" if os.name == "nt" else "trino"
+    default_port = os.environ.get("TRINO_HOST_PORT", "18080") if (os.name == "nt" and "TRINO_HOST" not in os.environ) else "8080"
+    return "http://" + os.environ.get("TRINO_HOST", default_host) + ":" + os.environ.get("TRINO_PORT", default_port)
 
 
 def trino_result(sql, max_rows=2048, max_seconds=180):

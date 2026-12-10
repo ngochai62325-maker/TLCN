@@ -5,7 +5,10 @@ from functools import reduce
 import logging
 import time
 
-from pyspark.sql import DataFrame, functions as F, types as T
+try:
+    from pyspark.sql import DataFrame, functions as F, types as T
+except ImportError:
+    DataFrame = F = T = None
 
 from gold.keys import fingerprint, key, spark_key
 from gold.spec import PRICE_UNITS
@@ -216,20 +219,7 @@ def validate_table(name, df, spec, dimensions, dq):
                 agg_exprs.append(F.max(F.when(cond, 1).otherwise(0)).alias(f"b_attr_{fk}"))
                 stat_names.append(f"b_attr_{fk}")
                 attr_checks.append(fk)
-        if len(spec.unique) == 1:
-            uk_hash = F.xxhash64(*[F.col(f"`{c}`") for c in spec.unique[0]])
-            row_stats = (
-                df.groupBy(uk_hash.alias("_uk_h"))
-                .agg(F.count("*").alias("_cnt"), *agg_exprs)
-                .agg(
-                    F.max(F.when(F.col("_cnt") > 1, 1).otherwise(0)).alias("_has_u_dup"),
-                    *[F.max(n).alias(n) for n in stat_names],
-                )
-                .first()
-                .asDict()
-            )
-        else:
-            row_stats = df.agg(*agg_exprs).first().asDict()
+        row_stats = df.agg(*agg_exprs).first().asDict()
         b_req = int(row_stats["b_req"] or 0)
         dq.record("DQ05", name, "all required Gold fields non-null", 0, b_req, b_req == 0)
     else:
@@ -529,6 +519,23 @@ def bucket_batch_sql(outputs, part, min_year, max_year):
       GROUP BY year_key"""
 
 
+def _make_checkpoint(scope, partition, result, outcome, before, after):
+    saved = {
+        "status": "ACCEPT",
+        "scope": scope,
+        "partition": partition,
+        "result": result,
+        "query_id": outcome["query_id"],
+        "stats": audit_values(outcome["stats"]),
+        "elapsed_seconds": str(outcome["client_elapsed_seconds"]),
+        "heap_before": before,
+        "heap_after": after,
+        "completed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }
+    saved["seal"] = fingerprint(saved)
+    return saved
+
+
 def validate_trade(outputs, dq, store=None, context=None, year=None, part=None):
     from gold.views import trino_result
     if store is None or not context or not context.get("code_fingerprint"):
@@ -586,10 +593,7 @@ def validate_trade(outputs, dq, store=None, context=None, year=None, part=None):
                 rows, outcome, before, after = batched_outcomes[pair]
                 result = check_result(rows, partition)
                 progress["last_attempt"] = {"partition": partition, "query_id": outcome["query_id"], "stats": audit_values(outcome["stats"]), "exact_result": result}
-                saved = {"status": "ACCEPT", "scope": scope, "partition": partition, "result": result,
-                         "query_id": outcome["query_id"], "stats": audit_values(outcome["stats"]), "elapsed_seconds": str(outcome["client_elapsed_seconds"]),
-                         "heap_before": before, "heap_after": after, "completed_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
-                saved["seal"] = fingerprint(saved)
+                saved = _make_checkpoint(scope, partition, result, outcome, before, after)
                 batch_checkpoints[short_key] = saved
             else:
                 before = resource_guard()
@@ -597,10 +601,7 @@ def validate_trade(outputs, dq, store=None, context=None, year=None, part=None):
                 result = check_result(outcome["rows"], partition)
                 progress["last_attempt"] = {"partition": partition, "query_id": outcome["query_id"], "stats": audit_values(outcome["stats"]), "exact_result": result}
                 after = settle_heap()
-                saved = {"status": "ACCEPT", "scope": scope, "partition": partition, "result": result,
-                         "query_id": outcome["query_id"], "stats": audit_values(outcome["stats"]), "elapsed_seconds": str(outcome["client_elapsed_seconds"]),
-                         "heap_before": before, "heap_after": after, "completed_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
-                saved["seal"] = fingerprint(saved)
+                saved = _make_checkpoint(scope, partition, result, outcome, before, after)
                 store.put(key, saved, immutable=True)
             result = saved["result"]
             label = f"{NAME}/{partition['year']}/bucket{partition['bucket']}"

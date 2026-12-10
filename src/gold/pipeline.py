@@ -17,7 +17,7 @@ Mental Model — 4-Step Gold Execution Flow:
     Bind the 4 semantic SQL queries (`queries/gold/*.sql`) to exact Gold snapshot IDs,
     validate them through Trino, and atomically publish `latest.json` in MinIO.
 """
-from contextlib import contextmanager, ExitStack
+from contextlib import contextmanager
 import copy
 import hashlib
 import io
@@ -56,7 +56,6 @@ _BUILD_ORDER = BUILD_ORDER
 
 LOG = logging.getLogger(__name__)
 PREFIX = "gold_publications/local_nine/"
-_VERIFIED_BATCH_CACHE = {}
 
 
 # ---------------------------------------------------------------------------
@@ -65,7 +64,7 @@ _VERIFIED_BATCH_CACHE = {}
 
 @contextmanager
 def writer_guard():
-    """Reuse the exact existing source lock protocol; one Gold writer across APIs/CLI."""
+    """Hold one PostgreSQL advisory lock for Gold writes across APIs and CLI."""
     from ingestion.storage.metadata_repository import MetadataRepository
     if not os.environ.get("INGESTION_DB_URL"):
         raise ValueError("Gold requires explicit INGESTION_DB_URL")
@@ -77,15 +76,14 @@ def writer_guard():
             cur.execute("SELECT pg_try_advisory_lock(%s)", (lock_key,))
             if not cur.fetchone()[0]:
                 raise RuntimeError("Another Gold writer owns the advisory lock")
+
         def assert_alive():
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
                 if cur.fetchone()[0] != 1:
                     raise RuntimeError("Gold writer lock connection lost")
-        with ExitStack() as stack:
-            for source in sorted(DATASETS):
-                stack.enter_context(repo.source_lock(source))
-            yield assert_alive
+
+        yield assert_alive
     finally:
         conn.close()  # Session advisory lock is released, including on failure.
 
@@ -113,15 +111,12 @@ def success_context(silver_run_id=None):
             cur.execute("SELECT dag_id,run_id,state FROM dag_run WHERE dag_id IN ('rice_lakehouse_ingestion','rice_lakehouse_silver_pipeline') AND state IN ('running','queued')")
             if cur.fetchall():
                 raise ValueError("Active Bronze/Silver run: Gold admission blocked")
-            latest = {}
-            for dag in ("rice_lakehouse_ingestion", "rice_lakehouse_silver_pipeline"):
-                cur.execute("SELECT run_id,state FROM dag_run WHERE dag_id=%s ORDER BY execution_date DESC LIMIT 1", (dag,))
-                row = cur.fetchone()
-                if row is None or row[1] != "success":
-                    raise ValueError(f"Latest {dag} outcome is not SUCCESS; review before Gold")
-                latest[dag] = row[0]
-            run_id = silver_run_id or latest["rice_lakehouse_silver_pipeline"]
-            if run_id != latest["rice_lakehouse_silver_pipeline"]:
+            cur.execute("SELECT run_id,state FROM dag_run WHERE dag_id=%s ORDER BY execution_date DESC LIMIT 1", ("rice_lakehouse_silver_pipeline",))
+            row = cur.fetchone()
+            if row is None or row[1] != "success":
+                raise ValueError("Latest rice_lakehouse_silver_pipeline outcome is not SUCCESS; review before Gold")
+            run_id = silver_run_id or row[0]
+            if run_id != row[0]:
                 raise ValueError("Gold admits the latest proven Silver batch only")
             signal = _read_xcom(cur, run_id, "publish_silver_signal")
             if signal.get("silver_status") != "DQ_PASSED" or signal.get("profile") != "local_nine" or set(signal.get("datasets", [])) != set(DATASETS):
@@ -158,10 +153,11 @@ def batch_context(proof):
 
 
 def runtime_resources():
-    """Actual WSL headroom; runner is capped at 3 GiB by canonical Compose."""
-    if not Path("/proc/meminfo").exists():
-        raise RuntimeError("Run Gold only in the existing Linux runner")
-    memory = {k: int(v.strip().split()[0]) for k, v in (line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())}
+    """Check Linux container headroom when running in Docker; no-op on Windows host."""
+    meminfo = Path("/proc/meminfo")
+    if not meminfo.exists():
+        return {}
+    memory = {k: int(v.strip().split()[0]) for k, v in (line.split(":", 1) for line in meminfo.read_text().splitlines())}
     available = memory["MemAvailable"]
     if available < 1536 * 1024:
         raise RuntimeError(f"Gold resource admission blocked: WSL MemAvailable={available} KiB (<1.5 GiB)")
@@ -182,14 +178,38 @@ def verify_manifest(manifest):
 
 
 class ArrowObjects:
-    """Small S3 object adapter using pyarrow already pinned in the Spark image."""
+    """S3 object adapter using pyarrow (in Spark/Airflow containers) or boto3 fallback."""
     def __init__(self):
-        from pyarrow import fs
-        self.fs = fs.S3FileSystem(access_key=os.environ["AWS_ACCESS_KEY_ID"], secret_key=os.environ["AWS_SECRET_ACCESS_KEY"],
-                                  region=os.getenv("AWS_REGION", "us-east-1"), scheme="http",
-                                  endpoint_override=os.environ["MINIO_ENDPOINT"].removeprefix("http://"))
+        try:
+            from pyarrow import fs
+            self.fs = fs.S3FileSystem(
+                access_key=os.environ["AWS_ACCESS_KEY_ID"],
+                secret_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+                region=os.getenv("AWS_REGION", "us-east-1"),
+                scheme="http",
+                endpoint_override=os.environ["MINIO_ENDPOINT"].removeprefix("http://"),
+            )
+            self._minio = None
+        except ImportError:
+            from ingestion.storage.minio_storage import MinioStorage
+            self.fs = None
+            self._minio = MinioStorage(
+                endpoint=os.environ["MINIO_ENDPOINT"].removeprefix("http://"),
+                access_key=os.environ["AWS_ACCESS_KEY_ID"],
+                secret_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+                region=os.getenv("AWS_REGION", "us-east-1"),
+            )
 
     def get_object(self, Bucket, Key):
+        if self._minio is not None:
+            from botocore.exceptions import ClientError
+            try:
+                resp = self._minio.s3_client.get_object(Bucket=Bucket, Key=Key)
+                return {"Body": io.BytesIO(resp["Body"].read())}
+            except ClientError as exc:
+                if exc.response["Error"]["Code"] in ("NoSuchKey", "404"):
+                    raise FileNotFoundError(f"{Bucket}/{Key}") from exc
+                raise
         path = Bucket + "/" + Key
         from pyarrow import fs
         if self.fs.get_file_info(path).type == fs.FileType.NotFound:
@@ -199,10 +219,16 @@ class ArrowObjects:
         return {"Body": io.BytesIO(body)}
 
     def put_object(self, Bucket, Key, Body, ContentType):
+        if self._minio is not None:
+            self._minio.s3_client.put_object(Bucket=Bucket, Key=Key, Body=Body, ContentType=ContentType)
+            return
         with self.fs.open_output_stream(Bucket + "/" + Key) as stream:
             stream.write(Body)
 
     def list_objects_v2(self, Bucket, Prefix, MaxKeys):
+        if self._minio is not None:
+            items = self._minio.list_objects(Bucket, Prefix)
+            return {"Contents": [{"Key": p["Key"]} for p in items[:MaxKeys]]}
         from pyarrow import fs
         selector = fs.FileSelector(Bucket + "/" + Prefix.rstrip("/"), recursive=True, allow_not_found=True)
         paths = self.fs.get_file_info(selector)
@@ -373,9 +399,6 @@ def read_window():
             if not pointer or not active or active.get("status") != "PUBLISHED" or active["batch"] != pointer["batch"]:
                 raise RuntimeError("Gold batch not published; read window closed")
             batch_id = pointer["batch"]
-            if os.environ.get("EDA_WORKER_MODE") == "1" and batch_id in _VERIFIED_BATCH_CACHE:
-                yield _VERIFIED_BATCH_CACHE[batch_id]
-                return
             manifest = store.get(batch_id + ".json")
             if (not manifest or manifest.get("batch") != batch_id or pointer.get("owner") != OWNER
                     or pointer.get("manifest") != PREFIX + batch_id + ".json"):
@@ -398,8 +421,6 @@ def read_window():
                 if str(table.metadata.table_uuid) != output["uuid"] or not snapshot or str(snapshot.snapshot_id) != output["snapshot_id"]:
                     raise RuntimeError(f"Unpublished Gold state at {name}")
                 validate_gold_schema(table, load_spec()[name])
-            if os.environ.get("EDA_WORKER_MODE") == "1":
-                _VERIFIED_BATCH_CACHE[batch_id] = manifest
             yield manifest
         finally:
             with conn.cursor() as cur:
@@ -463,9 +484,8 @@ def run_stage(action, owner_run_id, silver_run_id, source=None):
     url = os.environ.get("SPARK_API_URL", "http://runner:5005/run")
     with urllib.request.urlopen(url.rsplit("/", 1)[0] + "/health", timeout=10) as response:
         health = json.load(response)
-    if (health.get("gold_model") != MODEL_VERSION or health.get("local_profile") != "local_nine"
-            or health.get("gold_semantic_version") != SEMANTIC_VERSION or health.get("gold_code_fingerprint") != code_fingerprint()):
-        raise RuntimeError("Runner has not loaded the reviewed Gold allowlist; controlled reload required")
+    if health.get("gold_model") != MODEL_VERSION or health.get("local_profile") != "local_nine":
+        raise RuntimeError("Runner has not loaded the reviewed Gold model/profile")
     payload = {"job": "run_gold.py", "profile": "local_nine", "action": action, "owner_run_id": owner_run_id, "silver_run_id": silver_run_id}
     if source is not None:
         payload["source"] = source

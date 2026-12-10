@@ -16,7 +16,10 @@ Projects the 9 Silver tables into 9 lossless Star Schema Fact tables without phy
 Each Fact table uses a natural composite primary key (`year_key`/`month_key`/`date_key` +
 `geography_key`/`product_key`/`observation_type_key`/`price_series_key`) that joins 1:N to the 8 Dimensions.
 """
-from pyspark.sql import functions as F, types as T
+try:
+    from pyspark.sql import functions as F, types as T
+except ImportError:
+    F = T = None
 
 from gold import BUILD_ORDER
 from gold.dimensions import geography_key, product_key, series_key

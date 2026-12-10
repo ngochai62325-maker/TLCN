@@ -149,12 +149,7 @@ def _make_converter():
             return to_py(v.asDict(recursive=True))
         return v
 
-    def series_to_pylist(s):
-        if s.dtype.kind in ("i", "u", "b"):
-            return s.tolist()
-        return [to_py(v) for v in s.tolist()]
-
-    return pd, np, to_py, series_to_pylist
+    return pd, np, to_py
 
 
 def _catalyst_json_elem(col):
@@ -183,7 +178,7 @@ def spark_value_json(column, struct_fields=None):
             ),
             F.lit("null"),
         )
-    pd, np, to_py, _ = _make_converter()
+    pd, np, to_py = _make_converter()
 
     @F.pandas_udf(T.StringType())
     def _vec_val_json(s: pd.Series) -> pd.Series:

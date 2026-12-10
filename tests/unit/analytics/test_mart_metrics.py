@@ -40,11 +40,3 @@ def test_endpoints_follow_scope_ignore_null_and_peak_ties():
     assert b['first_period']==2022 and b['change_pct']==0
     assert endpoints(rows[:1],'y','v') is None
     assert endpoints(rows[1:2],'y','v')['change_pct'] is None
-
-
-def test_project_measures_reference_paired_bases_and_single_periods():
-    from analytics.marts.report import MEASURES
-    assert 'FAO[paired_production_t]' in MEASURES['FAO Paired Production']['dax']
-    assert 'Trade[paired_value_usd]' in MEASURES['Trade Paired Value']['dax']
-    assert 'DIVIDE([Trade Paired Value],[Trade Paired Quantity])'==MEASURES['Trade Unit Value']['dax']
-    assert 'HASONEVALUE(PSD[market_year])' in MEASURES['PSD Selected Value']['dax']

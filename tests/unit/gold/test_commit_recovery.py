@@ -1,16 +1,20 @@
 """Failure-injection unit tests. Physical NOOP is still an E2E gate."""
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
-from pyspark.sql import types as T
 
 from gold.catalog import write_snapshot
 from gold.spec import load_spec
 
 
+def _field(name, dtype):
+    return SimpleNamespace(name=name, dataType=SimpleNamespace(simpleString=lambda: dtype))
+
+
 def setup_frames():
     spark, proposed, current, dq = (MagicMock() for _ in range(4))
-    schema = T.StructType([T.StructField("year_key", T.IntegerType()), T.StructField("decade", T.IntegerType()), T.StructField("is_leap_year", T.BooleanType())])
+    schema = [_field("year_key", "int"), _field("decade", "int"), _field("is_leap_year", "boolean")]
     proposed.schema = current.schema = schema
     proposed.exceptAll.return_value.limit.return_value.count.return_value = 0
     current.exceptAll.return_value.limit.return_value.count.return_value = 0
@@ -36,7 +40,7 @@ def test_commit_succeeds_response_lost_inspect_before_retry():
     spark, df, current, dq, before, after = setup_frames()
     df.exceptAll.return_value.limit.return_value.count.side_effect = [1, 0]
     spark.createDataFrame.return_value.writeTo.return_value.overwrite.side_effect = IOError("response lost")
-    with patch("gold.catalog.identity", side_effect=[before, after]), patch("gold.catalog.file_state", return_value=["file-new"]), patch("pyspark.sql.functions.lit", return_value=True):
+    with patch("gold.catalog.identity", side_effect=[before, after]), patch("gold.catalog.file_state", return_value=["file-new"]):
         result = write_snapshot(spark, load_spec()["dim_year"], df, dq)
     assert result["write"] == "COMMIT_VERIFIED_AFTER_ERROR"
     assert result["snapshot_id"] == "11"
@@ -48,7 +52,7 @@ def test_interrupted_write_unknown_state_fails_closed():
     spark, df, current, dq, before, after = setup_frames()
     df.exceptAll.return_value.limit.return_value.count.return_value = 1
     spark.createDataFrame.return_value.writeTo.return_value.overwrite.side_effect = IOError("interrupted write")
-    with patch("gold.catalog.identity", return_value=before), patch("gold.catalog.file_state", return_value=["file-old"]), patch("pyspark.sql.functions.lit", return_value=True):
+    with patch("gold.catalog.identity", return_value=before), patch("gold.catalog.file_state", return_value=["file-old"]):
         with pytest.raises(RuntimeError, match="Unknown/failed Gold commit"):
             write_snapshot(spark, load_spec()["dim_year"], df, dq)
     spark.sql.assert_not_called()  # no DROP / rollback / destructive repair

@@ -1,7 +1,6 @@
 """End-to-end orchestrator DAG: Bronze (Ingestion) -> Silver -> Gold -> Export Marts."""
 from __future__ import annotations
 
-from contextlib import contextmanager
 from datetime import timedelta
 import json
 import os
@@ -20,58 +19,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
-
-
-def _available_memory_bytes() -> int:
-    """Return available host/container RAM bytes on either Windows or Linux."""
-    if os.name == "nt":
-        from analytics.client import windows_available_bytes
-        return windows_available_bytes()
-    meminfo = Path("/proc/meminfo").read_text(encoding="utf-8").splitlines()
-    for line in meminfo:
-        if line.startswith("MemAvailable:"):
-            kib = int(line.split(":", 1)[1].strip().split()[0])
-            return kib * 1024
-    raise RuntimeError("Missing MemAvailable in /proc/meminfo")
-
-
-def _build_admission_ticket() -> dict:
-    return {"windows_available_bytes": _available_memory_bytes(), "measured_at": time.time()}
-
-
-class _InContainerEDAClient:
-    """In-process Trino/MinIO client for executing Power BI exports inside Airflow."""
-
-    def __init__(self) -> None:
-        self.batch = None
-        self.evidence = []
-
-    def query(self, name: str, **parameters):
-        import pandas as pd
-        from analytics.client import run_query
-
-        started = time.monotonic()
-        response = run_query(name, parameters, _build_admission_ticket(), expected_batch=self.batch)
-        response["client_seconds"] = time.monotonic() - started
-        if self.batch is not None and response["batch"] != self.batch:
-            raise RuntimeError("Mixed published batches")
-        self.batch = response["batch"]
-        self.evidence.append({k: v for k, v in response.items() if k not in ("rows", "columns", "snapshots")})
-        return pd.DataFrame(response["rows"], columns=[c["name"] for c in response["columns"]])
-
-
-@contextmanager
-def _in_container_publication_fence(payload: dict):
-    """Hold Gold publication read window in-process inside the Airflow container."""
-    from analytics.client import admission
-    from analytics.powerbi import check_manifest
-    from gold.pipeline import read_window
-
-    with admission(_build_admission_ticket()), read_window() as manifest:
-        check_manifest(manifest, payload)
-        yield
-        with read_window() as readback:
-            check_manifest(readback, payload)
 
 
 def _in_container_gold_manifest_runner(*args, **kwargs):
@@ -96,11 +43,9 @@ def run_export_marts(conf: dict | None = None, root: Path = ROOT) -> dict:
     summary: dict = {"status": "SUCCESS", "powerbi": None, "forecast_mart": None}
 
     if export_powerbi:
-        from analytics.powerbi import export_bundle, publication_fence
+        from analytics.powerbi import export_bundle
 
-        client = None if os.name == "nt" else _InContainerEDAClient()
-        fence = publication_fence if os.name == "nt" else _in_container_publication_fence
-        folder, manifest = export_bundle(Path(root) / "exports" / "powerbi", client=client, fence=fence, report=True)
+        folder, manifest = export_bundle(Path(root) / "exports" / "powerbi", report=True)
         summary["powerbi"] = {
             "status": "DATA_MARTS_EXPORTED",
             "bundle": str(folder),

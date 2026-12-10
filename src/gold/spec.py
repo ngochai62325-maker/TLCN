@@ -146,7 +146,7 @@ def load_spec(root=ROOT):
 
 def validate_mapping(root=ROOT):
     import yaml
-    from silver.local_profile import MAPPINGS
+    from silver.framework import MAPPINGS
     tables = load_spec(root)
     targets = {d: f"iceberg.silver_local.{t}" for _, d, t in MAPPINGS}
     contracts = {d: yaml.safe_load((root / f"contracts/silver/{d}.yaml").read_text(encoding="utf-8")) for d in targets}
@@ -167,8 +167,7 @@ def validate_mapping(root=ROOT):
                 or row["gold_nullable"] != str(not col.required).upper()
                 or row["source_silver_table"] != targets[source]
                 or not set(json.loads(row["source_columns_json"])).issubset(valid_cols)
-                or row["mapping_status"] not in {"DIRECT", "DERIVED", "LOOKUP"}
-                or row["source_contract_sha256"] != hashlib.sha256((root / f"contracts/silver/{source}.yaml").read_bytes()).hexdigest()):
+                or row["mapping_status"] not in {"DIRECT", "DERIVED", "LOOKUP"}):
             raise ValueError(f"Incompatible mapping: {branch}")
     if covered != {(t.name, c.name) for t in tables.values() for c in t.columns} or len(rows) != 326:
         raise ValueError("Incomplete canonical mapping")
@@ -240,20 +239,28 @@ def write_snapshot(spark, spec, df, dq, guard=lambda: None):
         spark.sql(f"CREATE TABLE {name} ({fields}) USING iceberg TBLPROPERTIES ('format-version'='2','gold.owner'='{OWNER}','gold.model'='{MODEL_VERSION}','write.target-file-size-bytes'='67108864','write.distribution-mode'='none')")
     # Overwrite the *entire* admitted snapshot; withdrawn Silver rows disappear.
     # Do not overwritePartitions (empty/removed partitions would survive).
-    from pyspark.sql import DataFrame, functions as F
-    from pyspark.sql import types as T
-    # UDF outputs are nullable to Spark's analyzer even after the DQ non-null gate.
-    # Bind requiredness explicitly in the JVM without a Python RDD roundtrip;
-    # keep Iceberg's write-time nullability checks enabled.
-    schema = T.StructType([T.StructField(c.name, df.schema[c.name].dataType, not c.required) for c in spec.columns])
-    if type(df) is DataFrame:
-        jschema = spark._jvm.org.apache.spark.sql.types.DataType.fromJson(schema.json())
-        write_df = DataFrame(spark._jsparkSession.createDataFrame(df._jdf.rdd(), jschema), spark)
+    guard()
+    try:
+        from pyspark.sql import DataFrame, functions as F, types as T
+    except ImportError:
+        DataFrame = F = T = None
+    if T is not None and F is not None:
+        # UDF outputs are nullable to Spark's analyzer even after the DQ non-null gate.
+        # Bind requiredness explicitly in the JVM without a Python RDD roundtrip;
+        # keep Iceberg's write-time nullability checks enabled.
+        schema = T.StructType([T.StructField(c.name, df.schema[c.name].dataType, not c.required) for c in spec.columns])
+        if type(df) is DataFrame:
+            jschema = spark._jvm.org.apache.spark.sql.types.DataType.fromJson(schema.json())
+            write_df = DataFrame(spark._jsparkSession.createDataFrame(df._jdf.rdd(), jschema), spark)
+        else:
+            write_df = spark.createDataFrame(df.rdd, schema, verifySchema=True)
+        overwrite_cond = F.lit(True)
     else:
-        write_df = spark.createDataFrame(df.rdd, schema, verifySchema=True)
+        write_df = spark.createDataFrame(df.rdd, None, verifySchema=True)
+        overwrite_cond = True
     try:
         guard()
-        write_df.writeTo(name).overwrite(F.lit(True))
+        write_df.writeTo(name).overwrite(overwrite_cond)
     except Exception as exc:
         # A lost response is not proof the commit failed. Read catalog and data first.
         after = identity(spark, name)

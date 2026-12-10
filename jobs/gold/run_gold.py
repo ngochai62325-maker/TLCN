@@ -37,12 +37,30 @@ def _load_readonly_catalog(name):
     )
 
 
-def _run_recover(from_batch, owner_run_id):
-    from gold.admission import writer_guard, success_context, batch_context
-    from gold.publication import Publication
-    from gold.recovery import recovered_state
+def _scan_gold_outputs(catalog, owner="tlcn-local", model=None):
+    from gold.pipeline import validate_gold_schema
     from gold.spec import load_spec
-    from gold.preflight import validate_gold_schema
+
+    actual = {}
+    for name, spec in load_spec().items():
+        table = catalog.load_table("gold_local." + name)
+        validate_gold_schema(table, spec)
+        props = table.metadata.properties
+        if props.get("gold.owner") != owner or (model is not None and props.get("gold.model") != model):
+            raise ValueError(f"Unowned Gold output table: {name}")
+        snap = table.current_snapshot()
+        actual[name] = {
+            "uuid": str(table.metadata.table_uuid),
+            "snapshot_id": str(snap.snapshot_id),
+            "metadata_location": table.metadata_location,
+            "rows": int(snap.summary.additional_properties["total-records"]),
+            "data_files": sorted(str(t.file.file_path) for t in table.scan(snapshot_id=snap.snapshot_id).plan_files()),
+        }
+    return actual
+
+
+def _run_recover(from_batch, owner_run_id):
+    from gold.pipeline import Publication, batch_context, recovered_state, success_context, writer_guard
 
     with writer_guard() as guard:
         store = Publication(guard=guard)
@@ -51,34 +69,16 @@ def _run_recover(from_batch, owner_run_id):
             raise ValueError("Only the active failed batch may enter recovery")
         previous = store.get("working/" + from_batch + ".json")
         context = batch_context(success_context())
-        catalog = _load_readonly_catalog("gold_recovery_readonly")
-        actual = {}
-        for name, spec in load_spec().items():
-            table = catalog.load_table("gold_local." + name)
-            validate_gold_schema(table, spec)
-            if table.metadata.properties.get("gold.owner") != "tlcn-local" or table.metadata.properties.get("gold.model") != context["model"]:
-                raise ValueError("Unowned recovery table")
-            snap = table.current_snapshot()
-            actual[name] = {
-                "uuid": str(table.metadata.table_uuid),
-                "snapshot_id": str(snap.snapshot_id),
-                "metadata_location": table.metadata_location,
-                "rows": int(snap.summary.additional_properties["total-records"]),
-                "data_files": sorted(str(t.file.file_path) for t in table.scan(snapshot_id=snap.snapshot_id).plan_files()),
-            }
+        actual = _scan_gold_outputs(_load_readonly_catalog("gold_recovery_readonly"), model=context["model"])
         recovered = recovered_state(previous, context, owner_run_id, actual)
         store.save(recovered)
         print(json.dumps({"status": recovered["status"], "batch": recovered["batch"], "from_batch": from_batch, "tables_verified": len(actual), "table_writes": 0}))
 
 
 def _run_validate_trade(year=None, bucket=None, explain=False):
-    from gold.admission import writer_guard, success_context, batch_context, runtime_resources
-    from gold.publication import Publication
-    from gold.recovery import recovered_state
-    from gold.trade_validation import validate_trade, partition_sql, resource_guard
+    from gold.pipeline import Publication, batch_context, recovered_state, runtime_resources, success_context, writer_guard
+    from gold.quality import partition_sql, resource_guard, validate_trade
     from gold.views import trino_result
-    from gold.preflight import validate_gold_schema
-    from gold.spec import load_spec
 
     runtime_resources()
     with writer_guard() as guard:
@@ -91,21 +91,7 @@ def _run_validate_trade(year=None, bucket=None, explain=False):
             table = catalog.load_table(pin["table"].removeprefix("iceberg."))
             if str(table.metadata.table_uuid) != pin["uuid"] or str(table.current_snapshot().snapshot_id) != pin["snapshot_id"]:
                 raise ValueError("Silver moved beyond successful pinned proof")
-        actual = {}
-        for name, spec in load_spec().items():
-            table = catalog.load_table("gold_local." + name)
-            validate_gold_schema(table, spec)
-            snap = table.current_snapshot()
-            actual[name] = {
-                "uuid": str(table.metadata.table_uuid),
-                "snapshot_id": str(snap.snapshot_id),
-                "metadata_location": table.metadata_location,
-                "rows": int(snap.summary.additional_properties["total-records"]),
-                "data_files": sorted(str(t.file.file_path) for t in table.scan(snapshot_id=snap.snapshot_id).plan_files()),
-            }
-            ownership = table.metadata.properties
-            if ownership.get("gold.owner") != state["owner"] or ownership.get("gold.model") != state["model"]:
-                raise ValueError("Trade validation found unowned output")
+        actual = _scan_gold_outputs(catalog, owner=state["owner"], model=state["model"])
         recovered_state(state, context, "read_only_trade_validation", actual)
         if explain:
             if year is None or bucket is None:
@@ -119,8 +105,7 @@ def _run_validate_trade(year=None, bucket=None, explain=False):
 
 
 def main():
-    from gold.facts import BUILD_ORDER
-    from gold.pipeline import ACTIONS, execute
+    from gold import ACTIONS, BUILD_ORDER
     from gold.views import VIEW_NAMES
 
     parser = argparse.ArgumentParser(description=__doc__)
@@ -139,13 +124,13 @@ def main():
     args = parser.parse_args()
 
     if args.preflight:
-        from gold.preflight import inspect
+        from gold.pipeline import inspect
         report = inspect()
         print(json.dumps(report, indent=2, ensure_ascii=False))
         raise SystemExit(0 if report["status"] == "READY" else 2)
 
     if args.query:
-        from gold.consumer import query
+        from gold.pipeline import query
         print(json.dumps(query(args.query, args.year), ensure_ascii=False, indent=2))
         return
 
@@ -163,12 +148,11 @@ def main():
     if not args.action or not args.owner_run_id:
         parser.error("Stage execution requires --action and --owner-run-id")
 
-    from silver.core.spark_session import get_spark_session
-    from gold.admission import runtime_resources, success_context
+    from gold.pipeline import execute, runtime_resources, success_context
     from gold.views import require_semantic_definitions
+    from silver.engine import get_spark_session
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    # Cheap capability checks precede JVM allocation and every catalog/object write.
     runtime_resources()
     success_context(args.silver_run_id)
     require_semantic_definitions()
@@ -185,4 +169,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
