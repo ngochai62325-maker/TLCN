@@ -167,10 +167,21 @@ def test_end_to_end_dag_chain_and_export_marts(monkeypatch, tmp_path):
 
     monkeypatch.setattr(powerbi_mod, "export_bundle", lambda root, **kw: (Path(root) / "b1", {"published_batch": "b" * 64, "outputs": {"fact_overview.csv": {"rows": 9}}}))
     monkeypatch.setattr(extract_gold_prices, "extract_all", lambda out_dir=None, **kw: raw_df.to_csv(Path(out_dir) / "gold_prices_monthly.csv", index=False) or {"rows": 204})
-    monkeypatch.setattr(build_forecasting_mart, "build_mart", lambda raw: mart_df)
-    monkeypatch.setattr(build_forecasting_mart, "check_dq19", lambda raw, mart: {"dq19_status": "PASS"})
+
+    import forecasting.mart as mart_mod
+    monkeypatch.setattr(mart_mod, "build_mart", lambda raw: mart_df)
+    monkeypatch.setattr(mart_mod, "check_dq19", lambda raw, mart: {"dq19_status": "PASS"})
 
     res = mod.run_export_marts(conf={}, root=tmp_path)
     assert res["status"] == "SUCCESS"
     assert res["powerbi"]["rows"] == {"fact_overview.csv": 9}
     assert res["forecast_mart"]["dq19"]["dq19_status"] == "PASS"
+
+
+def test_gold_and_e2e_dags_import_on_windows_host_without_airflow():
+    for filename in ("dag_gold_pipeline.py", "dag_end_to_end_pipeline.py"):
+        path = DAGS_DIR / filename
+        spec = importlib.util.spec_from_file_location(f"host_import_{path.stem}", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        assert mod.dag is not None

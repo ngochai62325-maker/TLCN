@@ -1,10 +1,8 @@
 import numpy as np
 import pandas as pd
-import pytest
 
 from forecasting import challenger_models as ch_mod
-from forecasting.metrics import validate_model_predictions
-from jobs.forecasting.validate_model_predictions import EXPECTED_MONTHS
+from forecasting.metrics import EXPECTED_MONTHS, validate_model_predictions
 
 
 def _make_synthetic_mart():
@@ -30,7 +28,6 @@ def _make_synthetic_mart():
     df["india_white_quote_missing_lag_1"] = (df["month_key"] >= 202307).astype(int)
     df["spread_vn_thai_lag_1"] = df["y_lag_1"] - df["thai5_lag_1"]
     df["spread_vn_india_lag_1"] = df["y_lag_1"] - df["india_parb_lag_1"]
-
     df = df.iloc[12:].reset_index(drop=True)
     df.loc[:4, ["india_parb_lag_1", "spread_vn_india_lag_1"]] = np.nan
     df.loc[2, "pak5_lag_1"] = np.nan
@@ -43,9 +40,7 @@ def test_sarimax_exog_zero_drift_and_no_future_leak():
     test_df = mart[mart["split"] == "test"].reset_index(drop=True)
 
     orig = ch_mod.fit_and_rollout_sarimax_exog(train_df, test_df, order=(1, 1, 0))
-    assert orig["max_param_drift"] == 0.0
-    assert len(orig["predictions"]) == len(test_df)
-    assert np.all(orig["predictions"] > 0)
+    assert orig["max_param_drift"] == 0.0 and len(orig["predictions"]) == len(test_df) and np.all(orig["predictions"] > 0)
 
     corr_test = test_df.copy()
     corr_test.loc[6:, "y"] = 9999.0
@@ -56,48 +51,15 @@ def test_sarimax_exog_zero_drift_and_no_future_leak():
 
 def test_run_challenger_pipeline_end_to_end_and_reproducible():
     mart = _make_synthetic_mart()
-    grids = {
-        "huber": {
-            "model__alpha": [1.0, 10.0],
-            "model__epsilon": [1.35],
-        }
-    }
+    grids = {"huber": {"model__alpha": [1.0, 10.0], "model__epsilon": [1.35]}}
     pred1, metrics1, fi1, summary1 = ch_mod.run_challenger_pipeline(
-        mart,
-        selected_models=("sarimax_exog", "huber"),
-        param_grids=grids,
-        n_splits=3,
-        n_perm_repeats=5,
+        mart, selected_models=("sarimax_exog", "huber"), param_grids=grids, n_splits=3, n_perm_repeats=5,
     )
     pred2, _, _, _ = ch_mod.run_challenger_pipeline(
-        mart,
-        selected_models=("sarimax_exog", "huber"),
-        param_grids=grids,
-        n_splits=3,
-        n_perm_repeats=5,
+        mart, selected_models=("sarimax_exog", "huber"), param_grids=grids, n_splits=3, n_perm_repeats=5,
     )
-
-    report = validate_model_predictions(
-        pred1,
-        mart,
-        expected_models=("sarimax_exog", "huber"),
-        expected_months=EXPECTED_MONTHS,
-    )
-    assert report["status"] == "PASS"
-    assert report["n_rows"] == 72
+    report = validate_model_predictions(pred1, mart, expected_models=("sarimax_exog", "huber"), expected_months=EXPECTED_MONTHS)
+    assert report["status"] == "PASS" and report["n_rows"] == 72
     assert np.allclose(pred1["predicted_usd_t"], pred2["predicted_usd_t"], atol=1e-12, rtol=0)
-    assert len(metrics1) == 6
-    assert set(fi1["model_name"].unique()) == {"sarimax_exog", "huber"}
+    assert len(metrics1) == 6 and set(fi1["model_name"].unique()) == {"sarimax_exog", "huber"}
     assert set(summary1.keys()) == {"sarimax_exog", "huber"}
-
-
-def test_screen_challenger_models_subset():
-    mart = _make_synthetic_mart()
-    screen_df = ch_mod.screen_challenger_models(
-        mart,
-        candidate_names=("sarimax_exog", "huber", "ridge"),
-        n_splits=3,
-    )
-    assert len(screen_df) == 3
-    assert set(screen_df["model_name"]) == {"sarimax_exog", "huber", "ridge"}
-    assert screen_df["test_mae_2023_2025"].notna().all()

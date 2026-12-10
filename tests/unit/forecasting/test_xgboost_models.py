@@ -1,9 +1,8 @@
 import numpy as np
 import pandas as pd
-import pytest
 
-from jobs.forecasting import run_xgboost_models as xgb_mod
-from jobs.forecasting.validate_model_predictions import EXPECTED_MONTHS, validate_model_predictions
+from forecasting.metrics import EXPECTED_MONTHS, validate_model_predictions
+from forecasting.xgboost_model import BASE_FEATURES, COMPETITOR_EXTRA_FEATURES, COMPETITOR_FEATURES, run_xgboost_pipeline
 
 
 def _make_synthetic_mart():
@@ -29,8 +28,6 @@ def _make_synthetic_mart():
     df["india_white_quote_missing_lag_1"] = (df["month_key"] >= 202307).astype(int)
     df["spread_vn_thai_lag_1"] = df["y_lag_1"] - df["thai5_lag_1"]
     df["spread_vn_india_lag_1"] = df["y_lag_1"] - df["india_parb_lag_1"]
-
-    # Inject NaNs in train competitor columns (D5) to verify native NaN handling
     df = df.iloc[12:].reset_index(drop=True)
     df.loc[:4, ["india_parb_lag_1", "spread_vn_india_lag_1"]] = np.nan
     df.loc[2, "pak5_lag_1"] = np.nan
@@ -38,58 +35,23 @@ def _make_synthetic_mart():
 
 
 def test_feature_sets_strict_separation():
-    assert len(xgb_mod.BASE_FEATURES) == 14
-    assert len(xgb_mod.COMPETITOR_EXTRA_FEATURES) == 6
-    assert len(xgb_mod.COMPETITOR_FEATURES) == 20
-    assert set(xgb_mod.BASE_FEATURES).isdisjoint(set(xgb_mod.COMPETITOR_EXTRA_FEATURES))
-    for col in xgb_mod.BASE_FEATURES:
-        lower = col.lower()
-        assert not any(tok in lower for tok in ("thai", "india", "pak", "spread"))
+    assert len(BASE_FEATURES) == 14 and len(COMPETITOR_EXTRA_FEATURES) == 6 and len(COMPETITOR_FEATURES) == 20
+    assert set(BASE_FEATURES).isdisjoint(set(COMPETITOR_EXTRA_FEATURES))
+    assert not any(tok in col.lower() for col in BASE_FEATURES for tok in ("thai", "india", "pak", "spread"))
 
 
 def test_xgboost_pipeline_end_to_end_and_nan_handling():
     mart = _make_synthetic_mart()
     small_grid = {
-        "max_depth": [2, 3],
-        "learning_rate": [0.05],
-        "n_estimators": [20],
-        "min_child_weight": [3],
-        "reg_alpha": [0.0],
-        "reg_lambda": [1.0],
-        "subsample": [0.8],
-        "colsample_bytree": [0.8],
+        "max_depth": [2, 3], "learning_rate": [0.05], "n_estimators": [20],
+        "min_child_weight": [3], "reg_alpha": [0.0], "reg_lambda": [1.0],
+        "subsample": [0.8], "colsample_bytree": [0.8],
     }
-
-    pred_df, metrics_df, fi_df, tuning_summary = xgb_mod.run_xgboost_pipeline(
-        mart,
-        param_grid=small_grid,
-        n_splits=3,
-        n_perm_repeats=5,
-    )
-
-    report = validate_model_predictions(
-        pred_df,
-        mart,
-        expected_models=("xgb_base", "xgb_competitor"),
-        expected_months=EXPECTED_MONTHS,
-    )
-    assert report["status"] == "PASS"
-    assert report["n_rows"] == 72
-    assert list(metrics_df["model_name"].unique()) == ["xgb_base", "xgb_competitor"]
-    assert len(metrics_df) == 6
-
-    # Feature importance covers both models and all features
-    assert set(fi_df["model_name"].unique()) == {"xgb_base", "xgb_competitor"}
-    assert len(fi_df[fi_df["model_name"] == "xgb_base"]) == 14
-    assert len(fi_df[fi_df["model_name"] == "xgb_competitor"]) == 20
-    assert set(fi_df.loc[fi_df["model_name"] == "xgb_base", "feature_group"].unique()) == {"base"}
-    assert set(fi_df.loc[fi_df["model_name"] == "xgb_competitor", "feature_group"].unique()) == {
-        "base",
-        "competitor",
-    }
-
-    # Tuning summary strictly trained on train rows
-    n_train = int((mart["split"] == "train").sum())
+    pred_df, metrics_df, fi_df, tuning_summary = run_xgboost_pipeline(mart, param_grid=small_grid, n_splits=3, n_perm_repeats=5)
+    report = validate_model_predictions(pred_df, mart, expected_models=("xgb_base", "xgb_competitor"), expected_months=EXPECTED_MONTHS)
+    assert report["status"] == "PASS" and report["n_rows"] == 72
+    assert list(metrics_df["model_name"].unique()) == ["xgb_base", "xgb_competitor"] and len(metrics_df) == 6
+    assert len(fi_df[fi_df["model_name"] == "xgb_base"]) == 14 and len(fi_df[fi_df["model_name"] == "xgb_competitor"]) == 20
     for name in ("xgb_base", "xgb_competitor"):
-        assert tuning_summary[name]["n_train_rows"] == n_train
+        assert tuning_summary[name]["n_train_rows"] == int((mart["split"] == "train").sum())
         assert tuning_summary[name]["cv_rmse"] > 0

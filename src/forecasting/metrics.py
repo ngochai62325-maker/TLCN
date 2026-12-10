@@ -1,18 +1,12 @@
-"""Các hàm tính toán chỉ số sai số và kiểm tra hợp lệ kết quả dự báo."""
+"""Các hàm tính toán chỉ số sai số (MAE, RMSE, MAPE, sMAPE, MASE) và kiểm định dự báo."""
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 
-EVAL_PERIODS = [
-    ("2023-2025", 202301, 202512),
-    ("2023", 202301, 202312),
-    ("2024-2025", 202401, 202512),
-]
-
+EVAL_PERIODS = [("2023-2025", 202301, 202512), ("2023", 202301, 202312), ("2024-2025", 202401, 202512)]
 SUBMISSION_COLUMNS = ["month_key", "model_name", "split", "actual_usd_t", "predicted_usd_t"]
 PREDICTION_COLUMNS = [*SUBMISSION_COLUMNS, "error_usd_t", "abs_pct_error"]
-
 EXPECTED_MONTHS = [y * 100 + m for y in range(2023, 2026) for m in range(1, 13)]
 REQUIRED_COLS = list(SUBMISSION_COLUMNS)
 DEFAULT_TOL = 1e-6
@@ -23,8 +17,8 @@ def _require(condition: bool, message: str) -> None:
         raise ValueError(message)
 
 
-def compute_error_metrics(y_true, y_pred) -> dict[str, float]:
-    """Tính MAE, RMSE và MAPE (%) trên thang đo giá gốc."""
+def compute_error_metrics(y_true, y_pred, y_train=None) -> dict[str, float]:
+    """Tính MAE, RMSE, MAPE (%), sMAPE (%) và MASE trên thang đo giá gốc (USD/tấn)."""
     actual = np.asarray(y_true, dtype=float)
     pred = np.asarray(y_pred, dtype=float)
     assert actual.size > 0 and actual.shape == pred.shape, "Invalid array shape"
@@ -32,11 +26,20 @@ def compute_error_metrics(y_true, y_pred) -> dict[str, float]:
     assert (actual != 0).all(), "Zero in actual values"
 
     err = actual - pred
-    return {
-        "mae": float(np.mean(np.abs(err))),
-        "rmse": float(np.sqrt(np.mean(err ** 2))),
-        "mape": float(np.mean(np.abs(err / actual)) * 100),
-    }
+    mae = float(np.mean(np.abs(err)))
+    rmse = float(np.sqrt(np.mean(err ** 2)))
+    mape = float(np.mean(np.abs(err / actual)) * 100.0)
+    denom = np.abs(actual) + np.abs(pred)
+    smape = float(np.mean(np.where(denom > 0, 2.0 * np.abs(err) / denom, 0.0)) * 100.0)
+
+    ref = np.asarray(y_train, dtype=float) if y_train is not None else actual
+    if ref.size > 1:
+        naive_mae = float(np.mean(np.abs(np.diff(ref))))
+        mase = float(mae / naive_mae) if naive_mae > 0 else float("nan")
+    else:
+        mase = float("nan")
+
+    return {"mae": mae, "rmse": rmse, "mape": mape, "smape": smape, "mase": mase}
 
 
 def build_prediction_frame(
@@ -55,7 +58,7 @@ def build_prediction_frame(
         "predicted_usd_t": np.asarray(predicted_usd_t, dtype=float),
     })
     df["error_usd_t"] = df["actual_usd_t"] - df["predicted_usd_t"]
-    df["abs_pct_error"] = np.abs(df["error_usd_t"] / df["actual_usd_t"]) * 100
+    df["abs_pct_error"] = np.abs(df["error_usd_t"] / df["actual_usd_t"]) * 100.0
     return df[PREDICTION_COLUMNS].sort_values("month_key").reset_index(drop=True)
 
 
@@ -78,56 +81,6 @@ def evaluate_predictions(pred_df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def validate_predictions(
-    pred_df: pd.DataFrame,
-    mart_df: pd.DataFrame,
-    expected_models=None,
-    tol: float = 1e-6,
-) -> None:
-    """Kiểm tra nhanh schema, giá trị dương và khớp tập test với forecasting_mart."""
-    assert set(SUBMISSION_COLUMNS).issubset(pred_df.columns), "Missing required columns"
-    assert pred_df[SUBMISSION_COLUMNS].notna().all().all(), "NaN found"
-    for col in ("actual_usd_t", "predicted_usd_t"):
-        dtype = pred_df[col].dtype
-        assert pd.api.types.is_numeric_dtype(dtype) and not pd.api.types.is_bool_dtype(dtype), f"{col}: must be numeric"
-    assert np.isfinite(pred_df[["actual_usd_t", "predicted_usd_t"]]).all().all(), "Inf found"
-    assert (pred_df["predicted_usd_t"] > 0).all(), "predicted_usd_t must be positive (check delta vs price)"
-    assert not pred_df.duplicated(["month_key", "model_name"]).any(), "Duplicate keys found"
-
-    test_mart = mart_df[mart_df["split"] == "test"].sort_values("month_key")
-    expected_months = test_mart["month_key"].tolist()
-    models = list(pred_df["model_name"].drop_duplicates())
-    if expected_models is not None:
-        assert set(models) == set(expected_models), f"Unexpected models: {models}"
-
-    for name in models:
-        sub = pred_df[pred_df["model_name"] == name].sort_values("month_key")
-        assert (sub["split"] == "test").all(), f"{name}: contains non-test rows"
-        assert sub["month_key"].tolist() == expected_months, f"{name}: month mismatch"
-        assert np.allclose(sub["actual_usd_t"], test_mart["y"], atol=tol, rtol=0), f"{name}: actual_usd_t mismatch"
-
-
-def build_submission_template(mart_df: pd.DataFrame, model_names) -> pd.DataFrame:
-    """Tạo bảng mẫu nộp dự báo trên tập test cho một hoặc nhiều mô hình."""
-    if isinstance(model_names, str):
-        model_names = [model_names]
-
-    test_df = mart_df[mart_df["split"] == "test"].sort_values("month_key")
-    months = np.asarray(test_df["month_key"], dtype="int64")
-    actuals = np.asarray(test_df["y"], dtype=float)
-    frames = [
-        pd.DataFrame({
-            "month_key": months,
-            "model_name": name,
-            "split": "test",
-            "actual_usd_t": actuals,
-            "predicted_usd_t": np.nan,
-        })
-        for name in model_names
-    ]
-    return pd.concat(frames, ignore_index=True)[SUBMISSION_COLUMNS]
-
-
 def validate_model_predictions(
     pred_df: pd.DataFrame,
     mart_df: pd.DataFrame,
@@ -135,7 +88,7 @@ def validate_model_predictions(
     expected_months=EXPECTED_MONTHS,
     tol: float = DEFAULT_TOL,
 ) -> dict:
-    """Kiểm định chặt chẽ bảng dự báo của mô hình và trả về báo cáo kiểm tra."""
+    """Kiểm định chặt chẽ schema, giá trị dương và độ khớp với forecasting_mart."""
     missing_cols = [c for c in REQUIRED_COLS if c not in pred_df.columns]
     _require(not missing_cols, f"Missing columns: {missing_cols}")
     _require(not pred_df.empty, "Prediction DataFrame is empty")
@@ -148,9 +101,9 @@ def validate_model_predictions(
         vals = pd.to_numeric(pred_df[col], errors="coerce")
         _require(
             not pd.api.types.is_bool_dtype(pred_df[col]) and vals.notna().all() and np.isfinite(vals).all(),
-            f"{col}: invalid numeric or Inf",
+            f"{col}: must be numeric and finite",
         )
-    _require((pred_df["predicted_usd_t"].astype(float) > 0).all(), "predicted_usd_t must be > 0")
+    _require((pred_df["predicted_usd_t"].astype(float) > 0).all(), "predicted_usd_t must be positive")
     _require(not pred_df.duplicated(["month_key", "model_name"]).any(), "Duplicate (month_key, model_name)")
 
     expected_list = list(expected_months)
@@ -160,33 +113,23 @@ def validate_model_predictions(
 
     models = pred_df["model_name"].drop_duplicates().tolist()
     if expected_models is not None:
-        _require(
-            set(models) == set(expected_models),
-            f"Unexpected models: got {models}, expected {list(expected_models)}",
-        )
+        _require(set(models) == set(expected_models), f"Unexpected models: got {models}, expected {list(expected_models)}")
 
     max_diff = 0.0
     mart_y = test_mart["y"].to_numpy(dtype=float)
     for name in models:
         sub = pred_df[pred_df["model_name"] == name].sort_values("month_key")
         _require((sub["split"] == "test").all(), f"{name}: non-test split found")
-
         months = sub["month_key"].astype("int64").tolist()
         if months != expected_list:
-            missing = sorted(set(expected_list) - set(months))
-            extra = sorted(set(months) - set(expected_list))
-            raise ValueError(f"{name}: month mismatch (missing={missing}, extra={extra})")
-
+            raise ValueError(f"{name}: month mismatch (missing={sorted(set(expected_list) - set(months))})")
         pred_y = sub["actual_usd_t"].to_numpy(dtype=float)
         diffs = np.abs(pred_y - mart_y)
-        model_max_diff = float(diffs.max())
-        max_diff = max(max_diff, model_max_diff)
+        max_diff = max(max_diff, float(diffs.max()))
         bad_mask = ~np.isclose(pred_y, mart_y, atol=tol, rtol=0.0)
         if bad_mask.any():
             bad_months = sub.loc[bad_mask, "month_key"].astype("int64").tolist()
-            raise ValueError(
-                f"{name}: actual_usd_t mismatch on {bad_months} (max_diff={model_max_diff:.6f}, tol={tol})"
-            )
+            raise ValueError(f"{name}: actual_usd_t mismatch on {bad_months} (max_diff={float(diffs.max()):.6f})")
 
     return {
         "status": "PASS",
@@ -196,3 +139,19 @@ def validate_model_predictions(
         "month_range": [expected_list[0], expected_list[-1]],
         "max_actual_diff": max_diff,
     }
+
+
+def validate_predictions(
+    pred_df: pd.DataFrame,
+    mart_df: pd.DataFrame,
+    expected_models=None,
+    tol: float = DEFAULT_TOL,
+) -> dict:
+    """Wrapper kiểm định nhanh bảng dự báo theo tập test của mart_df."""
+    expected_months = mart_df.loc[mart_df["split"] == "test", "month_key"].sort_values().astype("int64").tolist()
+    try:
+        return validate_model_predictions(
+            pred_df, mart_df, expected_models=expected_models, expected_months=expected_months, tol=tol
+        )
+    except ValueError as exc:
+        raise AssertionError(str(exc)) from exc

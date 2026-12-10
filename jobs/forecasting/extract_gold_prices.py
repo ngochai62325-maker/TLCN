@@ -1,14 +1,20 @@
+"""Trích xuất chuỗi giá gạo hàng tháng từ tầng Gold qua Trino HTTP và xác minh manifest đã xuất bản."""
 import argparse
 import json
 from pathlib import Path
-import subprocess
+import sys
+
 import pandas as pd
 import requests
 
 ROOT = Path(__file__).resolve().parents[2]
-TRINO_URL = "http://localhost:18080"
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
+
+from analytics.client import load_manifest, trino_endpoint  # noqa: E402
+
+TRINO_URL = trino_endpoint()
 TRINO_USER = "tlcn_forecast"
-RUNNER_CONTAINER = "tlcn-local-runner-1"
 OUT_DIR = ROOT / "exports" / "forecast"
 START_MONTH = 200901
 END_MONTH = 202512
@@ -35,7 +41,13 @@ MONTH_MAP = {
 
 
 def query_trino(sql, trino_url=TRINO_URL, http=requests):
-    resp = http.post(f"{trino_url.rstrip('/')}/v1/statement", data=sql.encode("utf-8"), headers={"X-Trino-User": TRINO_USER}, timeout=30)
+    """Thực thi câu lệnh SQL qua Trino HTTP API /v1/statement."""
+    resp = http.post(
+        f"{trino_url.rstrip('/')}/v1/statement",
+        data=sql.encode("utf-8"),
+        headers={"X-Trino-User": TRINO_USER},
+        timeout=30,
+    )
     resp.raise_for_status()
     page = resp.json()
     cols, rows = [], []
@@ -55,17 +67,19 @@ def query_trino(sql, trino_url=TRINO_URL, http=requests):
 
 
 def get_snapshot_id(table, trino_url=TRINO_URL, http=requests):
-    df = query_trino(f'SELECT snapshot_id FROM iceberg.gold_local."{table}$snapshots" ORDER BY committed_at DESC LIMIT 1', trino_url, http)
+    df = query_trino(
+        f'SELECT snapshot_id FROM iceberg.gold_local."{table}$snapshots" ORDER BY committed_at DESC LIMIT 1',
+        trino_url, http,
+    )
     return str(int(df.iloc[0]["snapshot_id"]))
 
 
-def get_gold_batch(snapshots, container=RUNNER_CONTAINER, runner=subprocess.run):
-    code = "import json,sys; sys.path.insert(0,'/workspace/src'); from gold.publication import Publication; p=Publication(); ptr=p.get('published.json'); print(json.dumps(p.get(ptr['batch']+'.json')))"
-    res = runner(["docker", "exec", "-i", container, "python3", "-c", code], capture_output=True, text=True, check=True, timeout=20)
-    manifest = json.loads(res.stdout)
+def get_gold_batch(snapshots, manifest_loader=None):
+    """Đọc Gold manifest trực tiếp qua MinIO/Trino HTTP và đối chiếu snapshot_id."""
+    manifest = manifest_loader() if manifest_loader is not None else load_manifest()
     assert manifest["publication_status"] == "PUBLISHED" and manifest["dq"] == "ACCEPT"
     for tbl, sid in snapshots.items():
-        assert str(manifest["outputs"][tbl]["snapshot_id"]) == sid
+        assert str(manifest["outputs"][tbl]["snapshot_id"]) == str(sid)
     return manifest["batch"]
 
 
@@ -75,9 +89,11 @@ def build_spine(start_month=START_MONTH, end_month=END_MONTH):
     return [(i // 12) * 100 + (i % 12) + 1 for i in range(sy * 12 + sm - 1, ey * 12 + em)]
 
 
-def extract_all(out_dir=OUT_DIR, trino_url=TRINO_URL, skip_batch_check=False, http=requests, runner=subprocess.run):
+def extract_all(out_dir=OUT_DIR, trino_url=None, skip_batch_check=False, http=requests, manifest_loader=None):
+    """Trích xuất chuỗi giá World Bank + USDA theo snapshot đã xuất bản và lưu gold_prices_monthly.csv."""
+    trino_url = trino_url or trino_endpoint()
     snapshots = {t: get_snapshot_id(t, trino_url, http) for t in ("fact_price_monthly", "fact_usda_price_reference")}
-    gold_batch = "" if skip_batch_check else get_gold_batch(snapshots, runner=runner)
+    gold_batch = "" if skip_batch_check else get_gold_batch(snapshots, manifest_loader=manifest_loader)
 
     wb_keys = ", ".join(f"'{k}'" for k in WB_SERIES)
     df_wb = query_trino(
@@ -107,8 +123,7 @@ def extract_all(out_dir=OUT_DIR, trino_url=TRINO_URL, skip_batch_check=False, ht
     spine = pd.DataFrame({"month_key": build_spine()})
     spine["month_date"] = pd.to_datetime(spine["month_key"].astype(str), format="%Y%m").dt.strftime("%Y-%m-%d")
     out = spine.join(wb_wide, on="month_key").join(usda_wide, on="month_key")
-    cols = ["month_key", "month_date", *WB_SERIES.values(), *USDA_SERIES.values()]
-    out = out[cols]
+    out = out[["month_key", "month_date", *WB_SERIES.values(), *USDA_SERIES.values()]]
     out["gold_batch"] = gold_batch
     out["wb_snapshot_id"] = snapshots["fact_price_monthly"]
     out["usda_snapshot_id"] = snapshots["fact_usda_price_reference"]
@@ -120,9 +135,7 @@ def extract_all(out_dir=OUT_DIR, trino_url=TRINO_URL, skip_batch_check=False, ht
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    csv_path = out_dir / "gold_prices_monthly.csv"
-    prov_path = out_dir / "gold_extraction_provenance.json"
-    out.to_csv(csv_path, index=False)
+    out.to_csv(out_dir / "gold_prices_monthly.csv", index=False)
     prov = {
         "trino_url": trino_url,
         "gold_batch": gold_batch,
@@ -130,12 +143,12 @@ def extract_all(out_dir=OUT_DIR, trino_url=TRINO_URL, skip_batch_check=False, ht
         "rows": len(out),
         "wb_vs_usda_vn5_2010_2025": {"pearson_r": round(r, 6), "mae_usd_t": round(mae, 4)},
     }
-    prov_path.write_text(json.dumps(prov, indent=2), encoding="utf-8")
+    (out_dir / "gold_extraction_provenance.json").write_text(json.dumps(prov, indent=2), encoding="utf-8")
     return prov
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="Extract monthly rice prices from Gold via Trino HTTP.")
     parser.add_argument("--trino-url", default=TRINO_URL)
     parser.add_argument("--output-dir", type=Path, default=OUT_DIR)
     parser.add_argument("--skip-batch-check", action="store_true")

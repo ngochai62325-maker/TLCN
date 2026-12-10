@@ -25,11 +25,14 @@ except ImportError:  # Allow importing DAG metadata on Windows host without Airf
             return self
 
     class _TaskStub(_Stub):
+        def __call__(self, *a, **kw):
+            return _Stub()
+
         def override(self, **kw):
-            return lambda fn: (lambda *a, **kw2: _Stub())
+            return lambda *a, **kw2: _Stub()
 
     DAG = EmptyOperator = _Stub
-    task = lambda **kw: (lambda fn: _TaskStub())
+    task = lambda fn=None, **kw: _TaskStub() if fn is not None else (lambda f: _TaskStub())
     pendulum = type("pendulum", (), {"datetime": staticmethod(lambda *a, **kw: None)})()
 
 ROOT = Path(__file__).resolve().parents[1]

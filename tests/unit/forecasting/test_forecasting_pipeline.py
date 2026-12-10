@@ -1,10 +1,9 @@
-import json
 import subprocess
 import sys
 import pandas as pd
 import pytest
 
-from jobs.forecasting import build_forecasting_mart as mart_mod
+from forecasting.mart import build_mart, check_dq19
 from jobs.forecasting import extract_gold_prices as ext_mod
 
 
@@ -28,8 +27,7 @@ def _make_fake_http():
         wb_rows.append([mk, "worldbank_pinksheet_urea", str(250 + i * 0.5)])
         wb_rows.append([mk, "worldbank_pinksheet_crude_oil_average", str(50 + i * 0.25)])
         y, m = divmod(mk, 100)
-        ry = y if m >= 8 else y - 1
-        rp = months_inv[m]
+        ry, rp = (y if m >= 8 else y - 1), months_inv[m]
         usda_rows.append(["usda_rice_yearbook_vietnam_5_percent_broken_freight_on_bo_dd22fa", ry, rp, str(410 + i)])
         usda_rows.append(["usda_rice_yearbook_thailand_5_percent_broken_freight_on_b_10e286", ry, rp, str(430 + i)])
         usda_rows.append(["usda_rice_yearbook_india_5_percent_broken_freight_on_boar_3c14de", ry, rp, None if 202308 <= mk <= 202408 else str(390 + i)])
@@ -49,19 +47,13 @@ def _make_fake_http():
                 return _FakeResp({"columns": [{"name": "price_series_key"}, {"name": "reference_year"}, {"name": "reference_period"}, {"name": "value"}], "data": usda_rows})
             raise AssertionError(sql)
 
-        def get(self, url, headers, timeout):
-            raise AssertionError(url)
-
-    def fake_runner(*args, **kwargs):
-        manifest = {
-            "batch": "b" * 64,
-            "publication_status": "PUBLISHED",
-            "dq": "ACCEPT",
+    def fake_manifest():
+        return {
+            "batch": "b" * 64, "publication_status": "PUBLISHED", "dq": "ACCEPT",
             "outputs": {"fact_price_monthly": {"snapshot_id": "222"}, "fact_usda_price_reference": {"snapshot_id": "333"}},
         }
-        return subprocess.CompletedProcess(args[0], 0, stdout=json.dumps(manifest), stderr="")
 
-    return FakeHTTP(), fake_runner
+    return FakeHTTP(), fake_manifest
 
 
 def test_cli_help():
@@ -71,13 +63,13 @@ def test_cli_help():
 
 
 def test_extract_build_and_dq19_end_to_end(tmp_path):
-    http, runner = _make_fake_http()
-    prov = ext_mod.extract_all(out_dir=tmp_path, http=http, runner=runner)
+    http, manifest_loader = _make_fake_http()
+    prov = ext_mod.extract_all(out_dir=tmp_path, http=http, manifest_loader=manifest_loader)
     assert prov["rows"] == 204 and prov["wb_vs_usda_vn5_2010_2025"]["pearson_r"] == 1.0
 
     raw = pd.read_csv(tmp_path / "gold_prices_monthly.csv")
-    mart = mart_mod.build_mart(raw)
-    report = mart_mod.check_dq19(raw, mart)
+    mart = build_mart(raw)
+    report = check_dq19(raw, mart)
     assert report["dq19_status"] == "PASS" and report["rows"] == 192
     assert report["train_rows"] == 156 and report["test_rows"] == 36
     assert mart.loc[mart["month_key"] == 201003, "y_lag_12"].iloc[0] == 402.0
@@ -87,4 +79,4 @@ def test_extract_build_and_dq19_end_to_end(tmp_path):
     leaked = mart.copy()
     leaked.loc[0, "thai5_lag_1"] = raw.loc[raw["month_key"] == 201001, "usda_thai5_usd_t"].iloc[0]
     with pytest.raises(AssertionError):
-        mart_mod.check_dq19(raw, leaked)
+        check_dq19(raw, leaked)
