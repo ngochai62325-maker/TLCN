@@ -18,8 +18,9 @@ MODEL_FILES = [
     "naive_predictions.csv",
     "sarima_predictions.csv",
     "xgb_predictions.csv",
+    "challenger_predictions.csv",
 ]
-ALL_MODELS = ["naive", "sarima", "xgb_base", "xgb_competitor"]
+ALL_MODELS = ["naive", "sarima", "xgb_base", "xgb_competitor", "sarimax_exog", "huber"]
 SARIMA_MODEL_NAMES = ("sarima", "sarima_rolling_1step", "sarima_static")
 
 MODEL_STYLES = {
@@ -27,6 +28,8 @@ MODEL_STYLES = {
     "sarima": {"label": "SARIMA", "color": "#2a9d8f", "ls": "-"},
     "xgb_base": {"label": "XGBoost A (Base)", "color": "#e76f51", "ls": "-."},
     "xgb_competitor": {"label": "XGBoost B (Competitor)", "color": "#2563eb", "ls": "-"},
+    "sarimax_exog": {"label": "SARIMAX-Exog", "color": "#7c3aed", "ls": "-"},
+    "huber": {"label": "Huber Linear", "color": "#d97706", "ls": ":"},
 }
 
 SHOCK_SPAN = (pd.Timestamp("2023-07-01"), pd.Timestamp("2024-08-31"))
@@ -124,9 +127,9 @@ def plot_actual_vs_predicted(pred_df: pd.DataFrame, out_path: str | Path | None 
         "So sánh giá thực tế và dự báo giá gạo VN 5% tấm (2023-2025)",
         show_split=True,
         tick_interval=3,
-        title_pad=46,
+        title_pad=58,
     )
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=3, frameon=False, fontsize=8.8)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=4, frameon=False, fontsize=8.5)
     fig.tight_layout()
     if out_path is not None:
         fig.savefig(out_path, dpi=180, bbox_inches="tight")
@@ -144,8 +147,8 @@ def plot_actual_vs_predicted_by_period(pred_df: pd.DataFrame, out_path: str | Pa
         ax.set_ylabel("")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.suptitle("Giá thực tế và dự báo theo từng giai đoạn (2023 và 2024-2025)", fontsize=12.5, fontweight="bold", y=0.99)
-    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.93), ncol=3, frameon=False, fontsize=8.8)
-    fig.tight_layout(rect=[0, 0, 1, 0.85])
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.93), ncol=4, frameon=False, fontsize=8.5)
+    fig.tight_layout(rect=[0, 0, 1, 0.83])
     if out_path is not None:
         fig.savefig(out_path, dpi=180, bbox_inches="tight")
     return fig
@@ -155,9 +158,9 @@ def plot_metrics_by_period(metrics_df: pd.DataFrame, out_path: str | Path | None
     """Vẽ biểu đồ cột so sánh MAE, RMSE, MAPE của các mô hình theo từng giai đoạn."""
     models = metrics_df["model_name"].drop_duplicates().tolist()
     x = np.arange(len(PERIOD_ORDER))
-    width = min(0.35, 0.75 / max(len(models), 1))
+    width = min(0.35, 0.78 / max(len(models), 1))
 
-    fig, axes = plt.subplots(1, len(METRIC_SPECS), figsize=(15, 5.2), dpi=180, squeeze=False)
+    fig, axes = plt.subplots(1, len(METRIC_SPECS), figsize=(15, 5.4), dpi=180, squeeze=False)
     axes = axes[0]
     for ax, (col, ylabel) in zip(axes, METRIC_SPECS):
         for idx, model_name in enumerate(models):
@@ -166,16 +169,16 @@ def plot_metrics_by_period(metrics_df: pd.DataFrame, out_path: str | Path | None
             offset = (idx - (len(models) - 1) / 2) * width
             style = MODEL_STYLES.get(model_name, {"label": model_name})
             bars = ax.bar(x + offset, vals, width=width * 0.92, label=style["label"], color=style.get("color"))
-            ax.bar_label(bars, fmt="%.2f", fontsize=6.8, padding=2)
+            ax.bar_label(bars, fmt="%.2f", fontsize=5.8, padding=2, rotation=90 if len(models) > 4 else 0)
         ax.set_title(ylabel, fontsize=10.5, fontweight="bold")
         ax.set_xticks(x, PERIOD_ORDER)
-        ax.set_ylim(0, ax.get_ylim()[1] * 1.18)
+        ax.set_ylim(0, ax.get_ylim()[1] * 1.24)
         ax.grid(axis="y", ls="--", alpha=0.35)
 
     handles, labels = axes[0].get_legend_handles_labels()
     fig.suptitle("So sánh sai số dự báo theo giai đoạn (2023-2025, 2023, 2024-2025)", fontsize=12.5, fontweight="bold", y=0.99)
-    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.92), ncol=max(len(models), 1), frameon=False, fontsize=9)
-    fig.tight_layout(rect=[0, 0, 1, 0.85])
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.93), ncol=min(max(len(models), 1), 3), frameon=False, fontsize=9)
+    fig.tight_layout(rect=[0, 0, 1, 0.83])
     if out_path is not None:
         fig.savefig(out_path, dpi=180, bbox_inches="tight")
     return fig
@@ -221,10 +224,10 @@ def plot_metrics_and_importance(
 ):
     models = metrics_df["model_name"].drop_duplicates().tolist()
     x = np.arange(len(PERIOD_ORDER))
-    width = 0.19
+    width = min(0.19, 0.78 / max(len(models), 1))
 
-    fig = plt.figure(figsize=(15, 9.2), dpi=180, layout="constrained")
-    top_fig, bot_fig = fig.subfigures(2, 1, height_ratios=[1.0, 1.15])
+    fig = plt.figure(figsize=(15, 9.4), dpi=180, layout="constrained")
+    top_fig, bot_fig = fig.subfigures(2, 1, height_ratios=[1.05, 1.15])
     metric_axes = top_fig.subplots(1, 3)
 
     for ax, (col, ylabel) in zip(metric_axes, METRIC_SPECS):
@@ -234,14 +237,14 @@ def plot_metrics_and_importance(
             offset = (idx - (len(models) - 1) / 2) * width
             style = MODEL_STYLES.get(model_name, {"label": model_name})
             bars = ax.bar(x + offset, vals, width=width * 0.9, label=style["label"], color=style.get("color"))
-            ax.bar_label(bars, fmt="%.2f", fontsize=6.8, padding=2)
+            ax.bar_label(bars, fmt="%.2f", fontsize=5.8, padding=2, rotation=90 if len(models) > 4 else 0)
         ax.set_title(ylabel, fontsize=10.5, fontweight="bold")
         ax.set_xticks(x, PERIOD_ORDER)
-        ax.set_ylim(0, ax.get_ylim()[1] * 1.2)
+        ax.set_ylim(0, ax.get_ylim()[1] * 1.25)
         ax.grid(axis="y", ls="--", alpha=0.35)
 
     handles, labels = metric_axes[0].get_legend_handles_labels()
-    top_fig.legend(handles, labels, loc="outside upper center", ncol=len(models), frameon=False, fontsize=9)
+    top_fig.legend(handles, labels, loc="outside upper center", ncol=min(max(len(models), 1), 3), frameon=False, fontsize=9)
 
     fi = fi_df[fi_df["model_name"] == "xgb_competitor"].copy()
     group_colors = {"competitor": "#2563eb", "base": "#94a3b8"}

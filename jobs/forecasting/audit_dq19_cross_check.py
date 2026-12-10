@@ -8,6 +8,7 @@ if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
 from forecasting.audit import (
+    audit_challenger_logic,
     audit_contracts_and_merge,
     audit_mart_dq19,
     audit_sarima_logic,
@@ -28,6 +29,7 @@ __all__ = [
     "audit_mart_dq19",
     "audit_sarima_logic",
     "audit_xgboost_logic",
+    "audit_challenger_logic",
     "audit_contracts_and_merge",
     "run_dq19_cross_audit",
     "main",

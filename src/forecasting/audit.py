@@ -10,9 +10,17 @@ import pandas as pd
 from sklearn.model_selection import TimeSeriesSplit
 from statsmodels.tsa.statespace.sarimax import SARIMAX
 
+from forecasting.challenger_models import (
+    DEFAULT_SELECTED_MODELS,
+    SARIMAX_EXOG_FEATURES,
+    fit_and_rollout_sarimax_exog,
+    make_challenger_estimator,
+    tune_challenger_timeseries,
+)
 from forecasting.mart import TRAIN_END, check_dq19, load_series_from_mart, warmup_target
 from forecasting.metrics import evaluate_predictions, validate_model_predictions
 from forecasting.sarima import rolling_backtest_sarima, run_sarima_pipeline, split_train_test
+from forecasting.summary import ALL_MODELS
 from forecasting.xgboost_model import (
     BASE_FEATURES,
     COMPETITOR_EXTRA_FEATURES,
@@ -272,6 +280,121 @@ def audit_xgboost_logic(
     }
 
 
+def audit_challenger_logic(
+    mart_df: pd.DataFrame,
+    tuning_json: str | Path,
+    challenger_pred_csv: str | Path,
+    n_splits: int = 5,
+) -> dict:
+    df = mart_df.sort_values("month_key").reset_index(drop=True)
+    train_df = df[df["split"] == "train"].reset_index(drop=True)
+    test_df = df[df["split"] == "test"].reset_index(drop=True)
+
+    if int(train_df["month_key"].max()) > TRAIN_END:
+        raise AssertionError("Challenger train split exceeds TRAIN_END")
+    if int(test_df["month_key"].min()) <= TRAIN_END:
+        raise AssertionError("Challenger test split overlaps train period")
+
+    for split_name, sub in (("train", train_df), ("test", test_df)):
+        if not np.allclose(sub["y"] - sub["y_lag_1"], sub["target_delta"], atol=1e-8, rtol=0):
+            raise AssertionError(f"target_delta mismatch on {split_name}")
+
+    tune_params = set(inspect.signature(tune_challenger_timeseries).parameters)
+    if any("test" in p.lower() for p in tune_params):
+        raise AssertionError(f"tune_challenger_timeseries accepts test parameter: {tune_params}")
+
+    exog_src = inspect.getsource(fit_and_rollout_sarimax_exog)
+    if "refit=False" not in exog_src:
+        raise AssertionError("fit_and_rollout_sarimax_exog must pass refit=False")
+
+    tuning_data = json.loads(Path(tuning_json).read_text(encoding="utf-8"))
+    saved_df = pd.read_csv(challenger_pred_csv)
+    validate_model_predictions(saved_df, mart_df, expected_models=list(DEFAULT_SELECTED_MODELS))
+
+    train_max_price = float(train_df["y"].max())
+    model_reports = {}
+
+    for name in DEFAULT_SELECTED_MODELS:
+        info = tuning_data[name]
+        if int(info["n_train_rows"]) != len(train_df):
+            raise AssertionError(f"{name}: tuning n_train_rows mismatch")
+
+        cols = list(info["features"])
+        if not set(cols).isdisjoint(FORBIDDEN_FEATURE_COLS):
+            raise AssertionError(f"Forbidden column in {name}: {set(cols) & FORBIDDEN_FEATURE_COLS}")
+        bad_cols = [c for c in cols if not _is_valid_lag_feature(c)]
+        if bad_cols:
+            raise AssertionError(f"Non-lag t+1 candidate column in {name}: {bad_cols}")
+
+        sub_saved = saved_df[saved_df["model_name"] == name].sort_values("month_key")
+        saved_prices = sub_saved["predicted_usd_t"].to_numpy(dtype=float)
+
+        if name == "sarimax_exog":
+            if cols != list(SARIMAX_EXOG_FEATURES):
+                raise AssertionError(f"sarimax_exog feature mismatch: {cols}")
+            order = tuple(info["best_order"])
+            orig = fit_and_rollout_sarimax_exog(train_df, test_df, exog_cols=cols, order=order)
+            if orig["max_param_drift"] != 0.0:
+                raise AssertionError(f"sarimax_exog params drifted during test rollout: {orig['max_param_drift']}")
+
+            test_corrupted = test_df.copy()
+            perturb_idx = int(test_corrupted.index[test_corrupted["month_key"] == 202307][0])
+            test_corrupted.loc[perturb_idx:, "y"] = PERTURB_VALUE
+            corr = fit_and_rollout_sarimax_exog(train_df, test_corrupted, exog_cols=cols, order=order)
+
+            diff_up_to_perturb = float(
+                np.max(np.abs(orig["predictions"][: perturb_idx + 1] - corr["predictions"][: perturb_idx + 1]))
+            )
+            diff_after_perturb = float(
+                np.max(np.abs(orig["predictions"][perturb_idx + 1 :] - corr["predictions"][perturb_idx + 1 :]))
+            )
+            if diff_up_to_perturb != 0.0:
+                raise AssertionError(f"sarimax_exog future leak detected: {diff_up_to_perturb}")
+            if diff_after_perturb <= 0.0:
+                raise AssertionError("sarimax_exog failed to react to appended actual observations")
+
+            saved_diff = float(np.max(np.abs(saved_prices - orig["predictions"])))
+            model_reports[name] = {
+                "n_features": len(cols),
+                "best_order": list(order),
+                "max_param_drift_refit_false": orig["max_param_drift"],
+                "counterfactual_diff_before_or_at_perturb": diff_up_to_perturb,
+                "counterfactual_diff_after_perturb": round(diff_after_perturb, 4),
+                "saved_months_above_train_max": int((saved_prices > train_max_price).sum()),
+                "saved_max_predicted_usd_t": round(float(saved_prices.max()), 2),
+                "saved_vs_local_max_diff": round(saved_diff, 6),
+            }
+        else:
+            mdl = make_challenger_estimator(name, info["best_params"], random_state=RANDOM_STATE)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                mdl.fit(train_df[cols], train_df["target_delta"])
+            pred_price = test_df["y_lag_1"].to_numpy(dtype=float) + mdl.predict(test_df[cols])
+
+            test_corrupted = test_df.copy()
+            test_corrupted["y"] = PERTURB_VALUE
+            test_corrupted["target_delta"] = PERTURB_VALUE
+            pred_price_corr = test_corrupted["y_lag_1"].to_numpy(dtype=float) + mdl.predict(test_corrupted[cols])
+            counterfactual_diff = float(np.max(np.abs(pred_price - pred_price_corr)))
+            if counterfactual_diff != 0.0:
+                raise AssertionError(f"{name}: test target leak detected ({counterfactual_diff})")
+
+            saved_diff = float(np.max(np.abs(saved_prices - pred_price)))
+            model_reports[name] = {
+                "n_features": len(cols),
+                "counterfactual_diff": counterfactual_diff,
+                "saved_months_above_train_max": int((saved_prices > train_max_price).sum()),
+                "saved_max_predicted_usd_t": round(float(saved_prices.max()), 2),
+                "saved_vs_local_max_diff": round(saved_diff, 6),
+            }
+
+    return {
+        "status": "PASS",
+        "n_splits": n_splits,
+        "models": model_reports,
+    }
+
+
 def audit_contracts_and_merge(mart_df: pd.DataFrame, export_dir: str | Path) -> dict:
     export_path = Path(export_dir)
     models_dir = export_path / "models"
@@ -279,6 +402,7 @@ def audit_contracts_and_merge(mart_df: pd.DataFrame, export_dir: str | Path) -> 
         (models_dir / "naive_predictions.csv", ["naive"]),
         (models_dir / "sarima_predictions.csv", ["sarima"]),
         (models_dir / "xgb_predictions.csv", ["xgb_base", "xgb_competitor"]),
+        (models_dir / "challenger_predictions.csv", list(DEFAULT_SELECTED_MODELS)),
     ]
     indiv_frames = []
     for path, expected in indiv_specs:
@@ -292,7 +416,7 @@ def audit_contracts_and_merge(mart_df: pd.DataFrame, export_dir: str | Path) -> 
         .reset_index(drop=True)
     )
     merged_df = pd.read_csv(export_path / "forecast_predictions.csv")
-    validate_model_predictions(merged_df, mart_df, expected_models=["naive", "sarima", "xgb_base", "xgb_competitor"])
+    validate_model_predictions(merged_df, mart_df, expected_models=ALL_MODELS)
     merged_sorted = merged_df.sort_values(["model_name", "month_key"]).reset_index(drop=True)
 
     merge_diff = float((merged_sorted["predicted_usd_t"] - indiv_all["predicted_usd_t"]).abs().max())
@@ -348,6 +472,12 @@ def run_dq19_cross_audit(
             mart_df,
             models_dir / "xgb_tuning_summary.json",
             models_dir / "xgb_predictions.csv",
+            n_splits=n_splits,
+        ),
+        "challengers": audit_challenger_logic(
+            mart_df,
+            models_dir / "challenger_tuning_summary.json",
+            models_dir / "challenger_predictions.csv",
             n_splits=n_splits,
         ),
         "contracts": audit_contracts_and_merge(mart_df, export_path),

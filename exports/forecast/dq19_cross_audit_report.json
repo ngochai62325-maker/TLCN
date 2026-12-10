@@ -25,8 +25,8 @@
     "use_log": true,
     "max_param_drift_refit_false": 0.0,
     "counterfactual_diff_before_or_at_perturb": 0.0,
-    "counterfactual_diff_after_perturb": 34668.9412,
-    "saved_vs_local_max_diff": 0.0,
+    "counterfactual_diff_after_perturb": 34670.3884,
+    "saved_vs_local_max_diff": 0.005049,
     "stationarity_n_obs": 153,
     "warnings": []
   },
@@ -107,10 +107,37 @@
       }
     }
   },
+  "challengers": {
+    "status": "PASS",
+    "n_splits": 5,
+    "models": {
+      "sarimax_exog": {
+        "n_features": 3,
+        "best_order": [
+          1,
+          1,
+          0
+        ],
+        "max_param_drift_refit_false": 0.0,
+        "counterfactual_diff_before_or_at_perturb": 0.0,
+        "counterfactual_diff_after_perturb": 28369.1416,
+        "saved_months_above_train_max": 6,
+        "saved_max_predicted_usd_t": 650.27,
+        "saved_vs_local_max_diff": 0.0
+      },
+      "huber": {
+        "n_features": 20,
+        "counterfactual_diff": 0.0,
+        "saved_months_above_train_max": 6,
+        "saved_max_predicted_usd_t": 623.46,
+        "saved_vs_local_max_diff": 0.0
+      }
+    }
+  },
   "contracts": {
     "status": "PASS",
-    "merged_rows": 144,
-    "metrics_rows": 12,
+    "merged_rows": 216,
+    "metrics_rows": 18,
     "merge_max_diff": 0.0,
     "metrics_max_diff": 0.0
   }

@@ -11,6 +11,7 @@ from jobs.forecasting import (
     audit_dq19_cross_check,
     build_forecasting_mart,
     extract_gold_prices,
+    run_challenger_models,
     run_naive_baseline,
     run_sarima,
     run_xgboost_models,
@@ -71,6 +72,14 @@ def run_pipeline(
         "--output-dir", str(models_dir),
         "--n-splits", str(n_splits),
         "--n-perm-repeats", str(n_perm_repeats),
+    ])
+
+    run_challenger_models.main([
+        "--mart-csv", str(active_mart),
+        "--output-dir", str(models_dir),
+        "--n-splits", str(n_splits),
+        "--n-perm-repeats", str(n_perm_repeats),
+        "--skip-screening",
     ])
 
     pred_df, metrics_df = summarize_forecasts.run_summary(

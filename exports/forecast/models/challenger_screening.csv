@@ -1,0 +1,10 @@
+model_name,family,complexity_tier,n_features,n_complexity_units,n_candidates_tuned,cv_rmse,cv_mae,train_rmse,test_mae_2023_2025,test_rmse_2023_2025,test_mape_2023_2025,test_mae_2023,test_mae_2024_2025,best_params
+sarimax_exog,time_series_exog,very_low,3,4,5,,,15.1699,11.2085,14.9603,2.2391,14.0573,9.7841,"{'order': [1, 1, 0], 'aic': -571.9374}"
+bayesian_ridge,linear_bayes,very_low,20,21,4,27.0511,22.9787,14.3596,11.9717,14.8338,2.4097,14.8369,10.5392,"{'model__alpha_1': 0.001, 'model__lambda_1': 0.001}"
+huber,linear_robust,very_low,20,21,15,14.3242,10.6812,18.0133,13.4189,18.9992,2.7634,20.2963,9.9802,"{'model__alpha': 50.0, 'model__epsilon': 1.75}"
+ridge,linear_l2,very_low,20,21,10,14.3187,10.753,17.9348,13.4524,19.3212,2.7531,21.5175,9.4198,{'model__alpha': 1000.0}
+lightgbm,tree_boosting,medium,20,50,64,14.6537,10.942,15.458,13.4872,19.5163,2.7205,22.2328,9.1144,"{'max_depth': 3, 'num_leaves': 4, 'learning_rate': 0.03, 'n_estimators': 50, 'min_child_samples': 10, 'reg_lambda': 5.0, 'subsample': 0.8, 'colsample_bytree': 0.8}"
+elasticnet,linear_l1_l2,very_low,20,19,25,17.0709,13.183,17.8663,13.4971,19.3149,2.7608,21.5963,9.4475,"{'model__alpha': 5.0, 'model__l1_ratio': 0.1}"
+hist_gbm,tree_boosting,medium,20,50,48,15.4689,11.3832,15.6615,13.902,20.1623,2.8083,22.7703,9.4679,"{'max_depth': 2, 'learning_rate': 0.03, 'max_iter': 50, 'min_samples_leaf': 10, 'l2_regularization': 5.0}"
+svr,kernel_svm,low,20,116,40,14.7557,11.3785,14.3752,13.9264,18.6634,2.8489,18.214,11.7827,"{'model__kernel': 'rbf', 'model__C': 10.0, 'model__epsilon': 5.0}"
+extra_trees,tree_bagging,low_medium,20,50,12,15.485,11.7064,13.9006,16.7802,21.959,3.3598,26.795,11.7727,"{'model__max_depth': 4, 'model__n_estimators': 50, 'model__min_samples_leaf': 5}"

@@ -2,7 +2,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from forecasting.audit import audit_mart_dq19, audit_xgboost_logic
+from forecasting.audit import audit_challenger_logic, audit_mart_dq19, audit_xgboost_logic
 from jobs.forecasting import audit_dq19_cross_check as audit_cli
 
 
@@ -25,6 +25,18 @@ def test_audit_xgboost_rejects_corrupted_target_delta():
             bad_mart,
             audit_cli.DEFAULT_EXPORT_DIR / "models" / "xgb_tuning_summary.json",
             audit_cli.DEFAULT_EXPORT_DIR / "models" / "xgb_predictions.csv",
+        )
+
+
+def test_audit_challenger_rejects_corrupted_target_delta():
+    mart_df = pd.read_csv(audit_cli.DEFAULT_MART_CSV)
+    bad_mart = mart_df.copy()
+    bad_mart.loc[0, "target_delta"] = bad_mart.loc[0, "target_delta"] + 5.0
+    with pytest.raises(AssertionError, match="target_delta mismatch"):
+        audit_challenger_logic(
+            bad_mart,
+            audit_cli.DEFAULT_EXPORT_DIR / "models" / "challenger_tuning_summary.json",
+            audit_cli.DEFAULT_EXPORT_DIR / "models" / "challenger_predictions.csv",
         )
 
 

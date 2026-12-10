@@ -60,7 +60,7 @@ def test_require_all_rejects_missing_models(tmp_path):
         sum_mod.load_and_merge_predictions(mart, models_dir=models_dir, require_all=True)
 
 
-def test_run_summary_all_four_models(tmp_path):
+def test_run_summary_all_six_models(tmp_path):
     mart_csv = tmp_path / "mart.csv"
     models_dir = tmp_path / "models"
     out_dir = tmp_path / "out"
@@ -69,11 +69,12 @@ def test_run_summary_all_four_models(tmp_path):
     _write_pred(models_dir / "naive_predictions.csv", mart, {"naive": -10.0})
     _write_pred(models_dir / "sarima_predictions.csv", mart, {"sarima": -6.0})
     _write_pred(models_dir / "xgb_predictions.csv", mart, {"xgb_base": -8.0, "xgb_competitor": -4.0})
+    _write_pred(models_dir / "challenger_predictions.csv", mart, {"sarimax_exog": -3.0, "huber": -7.0})
 
     pred_df, metrics_df = sum_mod.run_summary(
         mart_csv=mart_csv, models_dir=models_dir, out_dir=out_dir, require_all=True
     )
 
-    assert len(pred_df) == 144
-    assert len(metrics_df) == 12
+    assert len(pred_df) == 216
+    assert len(metrics_df) == 18
     assert pred_df["model_name"].drop_duplicates().tolist() == sum_mod.ALL_MODELS

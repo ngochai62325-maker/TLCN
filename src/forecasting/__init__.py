@@ -66,6 +66,19 @@ from forecasting.xgboost_model import (
     run_xgboost_pipeline,
     tune_xgboost_timeseries,
 )
+from forecasting.challenger_models import (
+    ALL_CANDIDATES,
+    CANDIDATE_SPECS,
+    DEFAULT_SELECTED_MODELS,
+    SARIMAX_EXOG_FEATURES,
+    SARIMAX_EXOG_ORDERS,
+    extract_challenger_importance,
+    fit_and_rollout_sarimax_exog,
+    make_challenger_estimator,
+    run_challenger_pipeline,
+    screen_challenger_models,
+    tune_challenger_timeseries,
+)
 from forecasting.audit import (
     ALLOWED_EXACT_FEATURES,
     ALLOWED_FEATURE_PREFIXES,
@@ -75,6 +88,7 @@ from forecasting.audit import (
     PERTURB_MONTH,
     PERTURB_NEXT_MONTH,
     PERTURB_VALUE,
+    audit_challenger_logic,
     audit_contracts_and_merge,
     audit_mart_dq19,
     audit_sarima_logic,
@@ -146,6 +160,19 @@ __all__ = [
     "plot_metrics_and_importance",
     "upsert_forecast_predictions",
     "upsert_forecast_metrics",
+    # challenger_models
+    "ALL_CANDIDATES",
+    "CANDIDATE_SPECS",
+    "DEFAULT_SELECTED_MODELS",
+    "SARIMAX_EXOG_FEATURES",
+    "SARIMAX_EXOG_ORDERS",
+    "make_challenger_estimator",
+    "tune_challenger_timeseries",
+    "fit_and_rollout_sarimax_exog",
+    "extract_challenger_importance",
+    "screen_challenger_models",
+    "run_challenger_pipeline",
+    # audit
     "ALLOWED_FEATURE_PREFIXES",
     "ALLOWED_FEATURE_SUFFIXES",
     "ALLOWED_EXACT_FEATURES",
@@ -157,6 +184,7 @@ __all__ = [
     "audit_mart_dq19",
     "audit_sarima_logic",
     "audit_xgboost_logic",
+    "audit_challenger_logic",
     "audit_contracts_and_merge",
     "run_dq19_cross_audit",
 ]
