@@ -1,34 +1,24 @@
-"""Enumerations for the ingestion framework.
-
-Defines all status, strategy, and classification types used across
-the ingestion engine, adapters, loaders, and storage layers.
-"""
+"""Các kiểu liệt kê (Enum) dùng chung cho tầng Bronze."""
 
 from enum import Enum
 
 
 class LoadStrategy(str, Enum):
-    """How data is extracted from a source."""
-
     FULL = "FULL"
     INCREMENTAL = "INCREMENTAL"
 
 
 class IngestionStatus(str, Enum):
-    """Outcome status of an ingestion run or batch."""
-
     SUCCESS = "SUCCESS"
     FAILED = "FAILED"
     NOT_READY = "NOT_READY"
     NO_NEW_DATA = "NO_NEW_DATA"
-    SKIPPED = "SKIPPED"  # idempotent skip — same snapshot already ingested
+    SKIPPED = "SKIPPED"
     IN_PROGRESS = "IN_PROGRESS"
     QUARANTINED = "QUARANTINED"
 
 
 class ErrorType(str, Enum):
-    """Classification of errors for retry/alert decisions."""
-
     TRANSIENT = "TRANSIENT"
     PERMANENT = "PERMANENT"
     DATA_QUALITY = "DATA_QUALITY"
@@ -37,14 +27,13 @@ class ErrorType(str, Enum):
 
 
 class SourceType(str, Enum):
-    """How the ingestion engine accesses a source."""
-
     LOCAL_FILE = "LOCAL_FILE"
+    HTTP_BULK_ZIP = "HTTP_BULK_ZIP"
+    HTTP_FILE = "HTTP_FILE"
+    API = "API"
 
 
 class ArtifactFormat(str, Enum):
-    """Format of the extracted data artifact."""
-
     CSV = "CSV"
     EXCEL = "EXCEL"
     JSON = "JSON"
@@ -53,10 +42,17 @@ class ArtifactFormat(str, Enum):
 
 
 class ChunkStatus(str, Enum):
-    """Processing status of a single data chunk."""
-
     PENDING = "PENDING"
     IN_PROGRESS = "IN_PROGRESS"
     SUCCESS = "SUCCESS"
     FAILED = "FAILED"
     QUARANTINED = "QUARANTINED"
+
+
+class QuarantineErrorType(str, Enum):
+    EMPTY_FILE = "EMPTY_FILE"
+    CORRUPT_FILE = "CORRUPT_FILE"
+    CHECKSUM_MISMATCH = "CHECKSUM_MISMATCH"
+    SCHEMA_DRIFT = "SCHEMA_DRIFT"
+    RECORD_COUNT_MISMATCH = "RECORD_COUNT_MISMATCH"
+    PARSE_FAILURE = "PARSE_FAILURE"

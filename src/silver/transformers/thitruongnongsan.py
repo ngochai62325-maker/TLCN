@@ -1,5 +1,8 @@
 """IPSARD workbook dates use US month/day and an AM/PM time suffix."""
-from pyspark.sql import functions as F
+try:
+    from pyspark.sql import functions as F
+except ImportError:
+    F = None
 from ingestion.storage.bronze_writer import sanitize_column_name
 from silver.transformers.faostat_source import source_values
 

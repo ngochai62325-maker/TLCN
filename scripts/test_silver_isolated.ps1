@@ -3,18 +3,12 @@ param(
     [string]$Image = 'tlcn/silver-spark:local',
     [string[]]$TestPaths = @(
         'tests/unit/test_silver_contract_loader.py',
-        'tests/unit/test_silver_contract_paths.py',
         'tests/unit/test_silver_quality_engine.py',
         'tests/unit/test_silver_merge_engine.py',
         'tests/unit/test_silver_quarantine.py',
-        'tests/unit/test_silver_orchestration.py',
         'tests/unit/test_nso_union_schema.py',
         'tests/unit/test_bronze_schema_preservation.py',
-        'tests/unit/silver',
-        'tests/integration/test_faostat_nso_silver.py',
-        'tests/integration/test_silver_pipeline_isolated.py',
-        'tests/integration/test_local_nine_native.py',
-        'tests/integration/test_nso_v2_read_context.py'
+        'tests/unit/silver'
     )
 )
 

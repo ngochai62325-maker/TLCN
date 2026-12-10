@@ -1,5 +1,8 @@
 """Normalize source yearbook identities without inferring exporter countries."""
-from pyspark.sql import functions as F
+try:
+    from pyspark.sql import functions as F
+except ImportError:
+    F = None
 from silver.transformers.faostat_source import source_values, sql_rule
 
 

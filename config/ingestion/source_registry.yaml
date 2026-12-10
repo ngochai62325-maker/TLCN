@@ -124,46 +124,6 @@ sources:
       source_reference_url: "https://bulks-faostat.fao.org/production/Trade_DetailedTradeMatrix_E_All_Data_(Normalized).zip"
       note: "Very large dataset ~8GB uncompressed, ~35M rows. Primary Bronze input is local raw file."
 
-  faostat_trade_validation:
-    source_name: "FAOSTAT - Trade Matrix Validation Slice"
-    provider: FAOSTAT
-    dataset: Trade_DetailedTradeMatrix_E_All_Data_(Normalized)
-    source_type: LOCAL_FILE
-    load_strategy: FULL
-    format: CSV
-    local_path: "data/fixtures/trade_matrix_fixture.zip"
-    local_fallback: "data/fixtures/trade_matrix_fixture.zip"
-    endpoint: "https://bulks-faostat.fao.org/production/Trade_DetailedTradeMatrix_E_All_Data_(Normalized).zip"
-    chunk_size: 1000
-    frequency: annual
-    encoding: utf-8
-    enabled: true
-    schema_status: defined
-    expected_columns:
-      - "Reporter Countries"
-      - "Reporter Country Code (M49)"
-      - "Partner Countries"
-      - "Partner Country Code (M49)"
-      - "Item"
-      - "Item Code (CPC)"
-      - "Element"
-      - "Element Code"
-      - "Year"
-      - "Year Code"
-      - "Unit"
-      - "Value"
-      - "Flag"
-    readiness:
-      min_file_size_bytes: 100
-    retry:
-      max_attempts: 3
-      initial_delay_seconds: 1
-      max_delay_seconds: 10
-    adapter_class: "ingestion.adapters.faostat_bulk_adapter.FaostatBulkAdapter"
-    extra:
-      source_reference_url: "https://bulks-faostat.fao.org/production/Trade_DetailedTradeMatrix_E_All_Data_(Normalized).zip"
-      note: "Validation slice of Trade Matrix using exact production FaostatBulkAdapter with local fixture"
-
   faostat_supply_utilization:
     source_name: "FAOSTAT - Supply Utilization Accounts (SUA)"
     provider: FAOSTAT

@@ -1,6 +1,9 @@
 """Long FAOSTAT SUA observations; preserve product, elements, flags and notes."""
 
-from pyspark.sql import functions as F
+try:
+    from pyspark.sql import functions as F
+except ImportError:
+    F = None
 
 from silver.transformers.faostat_source import FaostatSourceTransformer, sql_rule
 

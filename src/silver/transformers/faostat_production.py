@@ -1,6 +1,9 @@
 """FAOSTAT QCL observations at country × CPC × calendar year × element."""
 
-from pyspark.sql import functions as F
+try:
+    from pyspark.sql import functions as F
+except ImportError:
+    F = None
 
 from silver.transformers.faostat_source import FaostatSourceTransformer, sql_rule
 

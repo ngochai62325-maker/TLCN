@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from pyspark.sql import DataFrame, functions as F
+try:
+    from pyspark.sql import DataFrame, functions as F
+except ImportError:
+    DataFrame = F = None
 
 from ingestion.storage.bronze_writer import sanitize_column_name
 from silver.engine import SilverContractLoader, SilverQualityEngine

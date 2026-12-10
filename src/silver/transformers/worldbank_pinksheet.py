@@ -1,7 +1,10 @@
 """Unpivot Pink Sheet including missing and invalid monthly observations."""
 import re
 import logging
-from pyspark.sql import functions as F
+try:
+    from pyspark.sql import functions as F
+except ImportError:
+    F = None
 from silver.transformers.faostat_source import source_values
 
 # Suffixes are produced by the Bronze adapter from the workbook unit row.

@@ -1,6 +1,9 @@
 """Monthly/annual FAOSTAT producer prices and price indices; no FX conversion."""
 
-from pyspark.sql import functions as F
+try:
+    from pyspark.sql import functions as F
+except ImportError:
+    F = None
 
 from silver.transformers.faostat_source import FaostatSourceTransformer, identifier, text_column, sql_rule
 

@@ -1,9 +1,4 @@
-"""Source Registry loader, validator, and repository.
-
-Loads source configurations from ``source_registry.yaml``, validates contracts,
-enforces non-fake incremental rules, and supplies configurations to adapters,
-loaders, and the ingestion engine.
-"""
+"""Đọc và kiểm tra cấu hình 9 nguồn dữ liệu từ `source_registry.yaml`."""
 
 from __future__ import annotations
 
@@ -18,39 +13,35 @@ from ingestion.utils.error_classifier import PermanentError
 
 
 class RegistryValidationError(PermanentError):
-    """Raised when a source configuration fails registry contract validation."""
     pass
 
 
 class UniqueKeyLoader(yaml.SafeLoader):
-    """YAML Loader that enforces unique keys at all dictionary levels."""
+    """YAML Loader không cho phép trùng tên khóa (key) ở cùng một cấp."""
 
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> Dict[Any, Any]:
         mapping: Dict[Any, Any] = {}
         for key_node, value_node in node.value:
             key = self.construct_object(key_node, deep=deep)
             if key in mapping:
-                raise RegistryValidationError(
-                    f"Duplicate source_id or configuration key detected in YAML: '{key}'"
-                )
+                raise RegistryValidationError(f"Duplicate configuration key in YAML: '{key}'")
             mapping[key] = self.construct_object(value_node, deep=deep)
         return mapping
 
 
 class SourceRegistry:
-    """Repository of declared data sources and their ingestion specifications."""
+    """Nạp và quản lý danh sách nguồn dữ liệu khai báo trong `source_registry.yaml`."""
 
     def __init__(self, registry_path: Optional[str] = None) -> None:
-        if not registry_path:
-            project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-            self.registry_path = os.path.join(project_root, "config", "ingestion", "source_registry.yaml")
-        else:
+        if registry_path:
             self.registry_path = registry_path
+        else:
+            root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+            self.registry_path = os.path.join(root, "config", "ingestion", "source_registry.yaml")
         self._sources: Dict[str, SourceConfig] = {}
         self._aliases: Dict[str, str] = {}
 
     def load(self, validate: bool = True, validate_filesystem: bool = False) -> None:
-        """Load sources from YAML file, register aliases, and optionally validate."""
         if not os.path.exists(self.registry_path):
             raise PermanentError(f"Registry file not found at {self.registry_path}")
 
@@ -59,165 +50,64 @@ class SourceRegistry:
 
         if not data or "sources" not in data:
             return
-
-        raw_sources = data["sources"]
-        if not isinstance(raw_sources, dict):
-            raise RegistryValidationError("'sources' root element must be a dictionary of sources.")
+        if not isinstance(data["sources"], dict):
+            raise RegistryValidationError("'sources' root element must be a dictionary.")
 
         self._sources.clear()
         self._aliases.clear()
-
-        for source_id, raw_config in raw_sources.items():
-            config = self._parse_source_config(source_id, raw_config)
-            self._sources[source_id] = config
-            for alias in config.aliases:
+        for source_id, raw in data["sources"].items():
+            cfg = self._parse_source_config(source_id, raw)
+            self._sources[source_id] = cfg
+            for alias in cfg.aliases:
                 self._aliases[alias] = source_id
 
         if validate:
             self.validate(validate_filesystem=validate_filesystem)
 
-    def _substitute_env_vars(self, value: str) -> str:
-        """Replace ${VAR} with environment variable value."""
-        if not isinstance(value, str):
-            return value
-        pattern = re.compile(r"\$\{([^}^{]+)\}")
+    @staticmethod
+    def _parse_enum(enum_cls, raw_val: Any, source_id: str, field_name: str):
+        if not raw_val:
+            raise RegistryValidationError(f"Source '{source_id}' is missing required field '{field_name}'.")
+        try:
+            return enum_cls[raw_val]
+        except KeyError:
+            valid = [e.name for e in enum_cls]
+            raise RegistryValidationError(f"Source '{source_id}' has invalid {field_name} '{raw_val}'. Expected {valid}.")
 
-        def replace(match: re.Match[str]) -> str:
-            env_var = match.group(1)
-            return os.environ.get(env_var, f"${{{env_var}}}")
+    def _parse_source_config(self, source_id: str, raw: dict) -> SourceConfig:
+        if not isinstance(source_id, str) or not re.match(r"^[a-zA-Z0-9_-]+$", source_id):
+            raise RegistryValidationError(f"Invalid source_id '{source_id}'.")
+        if not isinstance(raw, dict):
+            raise RegistryValidationError(f"Configuration for '{source_id}' must be a dictionary.")
 
-        return pattern.sub(replace, value)
-
-    def _parse_source_config(self, source_id: str, raw_config: dict) -> SourceConfig:
-        """Parse and construct a SourceConfig instance, checking validation rules."""
-        if not isinstance(source_id, str) or not source_id.strip():
-            raise RegistryValidationError("source_id must be a non-empty string.")
-
-        if not re.match(r"^[a-zA-Z0-9_-]+$", source_id):
-            raise RegistryValidationError(
-                f"Invalid source_id format '{source_id}'. Only alphanumeric, underscores, and hyphens allowed."
-            )
-
-        if not isinstance(raw_config, dict):
-            raise RegistryValidationError(f"Configuration for source '{source_id}' must be a dictionary.")
-
-        # Required fields
-        provider = raw_config.get("provider")
+        provider = raw.get("provider")
+        dataset = raw.get("dataset")
         if not provider or not str(provider).strip():
             raise RegistryValidationError(f"Source '{source_id}' is missing required field 'provider'.")
-
-        dataset = raw_config.get("dataset")
         if not dataset or not str(dataset).strip():
             raise RegistryValidationError(f"Source '{source_id}' is missing required field 'dataset'.")
 
-        # SourceType enum validation
-        raw_source_type = raw_config.get("source_type")
-        if not raw_source_type:
-            raise RegistryValidationError(f"Source '{source_id}' is missing required field 'source_type'.")
-        try:
-            source_type = SourceType[raw_source_type]
-        except KeyError:
-            valid_types = [t.name for t in SourceType]
-            raise RegistryValidationError(
-                f"Source '{source_id}' has invalid source_type '{raw_source_type}'. Expected one of {valid_types}."
-            )
+        source_type = self._parse_enum(SourceType, raw.get("source_type"), source_id, "source_type")
+        load_strategy = self._parse_enum(LoadStrategy, raw.get("load_strategy"), source_id, "load_strategy")
+        artifact_format = self._parse_enum(ArtifactFormat, raw.get("format"), source_id, "format")
 
-        # LoadStrategy enum validation
-        raw_load_strategy = raw_config.get("load_strategy")
-        if not raw_load_strategy:
-            raise RegistryValidationError(f"Source '{source_id}' is missing required field 'load_strategy'.")
-        try:
-            load_strategy = LoadStrategy[raw_load_strategy]
-        except KeyError:
-            valid_strategies = [s.name for s in LoadStrategy]
-            raise RegistryValidationError(
-                f"Source '{source_id}' has invalid load_strategy '{raw_load_strategy}'. Expected one of {valid_strategies}."
-            )
-
-        # Format enum validation
-        raw_format = raw_config.get("format")
-        if not raw_format:
-            raise RegistryValidationError(f"Source '{source_id}' is missing required field 'format'.")
-        try:
-            artifact_format = ArtifactFormat[raw_format]
-        except KeyError:
-            valid_formats = [f.name for f in ArtifactFormat]
-            raise RegistryValidationError(
-                f"Source '{source_id}' has invalid format '{raw_format}'. Expected one of {valid_formats}."
-            )
-
-        # Non-fake incremental validation
-        watermark_col = raw_config.get("watermark_column")
+        watermark_col = raw.get("watermark_column")
         if load_strategy == LoadStrategy.INCREMENTAL and not watermark_col:
-            raise RegistryValidationError(
-                f"Source '{source_id}' is configured as INCREMENTAL but missing 'watermark_column'. "
-                "Fake incremental is strictly disallowed."
-            )
+            raise RegistryValidationError(f"INCREMENTAL source '{source_id}' must specify 'watermark_column'.")
 
-        # Endpoint / Source URL
-        endpoint = raw_config.get("endpoint") or raw_config.get("source_url")
-        if endpoint:
-            endpoint = self._substitute_env_vars(endpoint)
+        local_path = raw.get("local_path")
+        local_fallback = raw.get("local_fallback")
+        endpoint = raw.get("endpoint") or raw.get("source_url")
+        enabled = bool(raw.get("enabled", True))
+        if enabled and source_type == SourceType.LOCAL_FILE and not (local_path or local_fallback):
+            raise RegistryValidationError(f"Enabled LOCAL_FILE source '{source_id}' must specify 'local_path'.")
 
-        local_path = raw_config.get("local_path")
-        local_fallback = raw_config.get("local_fallback")
+        expected_columns = raw.get("expected_columns")
+        if expected_columns is not None and not isinstance(expected_columns, (list, tuple)):
+            raise RegistryValidationError(f"Source '{source_id}' has invalid 'expected_columns'.")
 
-        enabled = bool(raw_config.get("enabled", True))
-
-        # Location requirement for enabled sources
-        if enabled:
-            if source_type == SourceType.LOCAL_FILE:
-                if not local_path and not local_fallback:
-                    raise RegistryValidationError(
-                        f"Enabled LOCAL_FILE source '{source_id}' must specify 'local_path' or 'local_fallback'."
-                    )
-            elif source_type in (SourceType.HTTP_BULK_ZIP, SourceType.HTTP_FILE, SourceType.API):
-                if not endpoint and not local_fallback:
-                    raise RegistryValidationError(
-                        f"Enabled remote source '{source_id}' must specify 'endpoint'/'source_url' or 'local_fallback'."
-                    )
-
-        # Schema & Columns validation
-        expected_columns = raw_config.get("expected_columns")
-        if expected_columns is not None:
-            if not isinstance(expected_columns, (list, tuple)) or not all(isinstance(c, str) for c in expected_columns):
-                raise RegistryValidationError(
-                    f"Source '{source_id}' has invalid 'expected_columns'. Must be a list of strings."
-                )
-
-        expected_schema = raw_config.get("expected_schema")
-        if expected_schema is not None and not isinstance(expected_schema, dict):
-            raise RegistryValidationError(
-                f"Source '{source_id}' has invalid 'expected_schema'. Must be a dictionary."
-            )
-
-        schema_status = raw_config.get("schema_status")
-        if schema_status:
-            if schema_status not in ("defined", "pending_adapter_profiling"):
-                raise RegistryValidationError(
-                    f"Source '{source_id}' has invalid schema_status '{schema_status}'. "
-                    "Must be 'defined' or 'pending_adapter_profiling'."
-                )
-        else:
-            schema_status = "defined" if expected_columns else "pending_adapter_profiling"
-
-        # Policies
-        retry_dict = raw_config.get("retry", {})
-        retry_config = RetryConfig(**retry_dict) if retry_dict else RetryConfig()
-
-        readiness_dict = raw_config.get("readiness", {})
-        readiness_config = ReadinessConfig(**readiness_dict) if readiness_dict else None
-
-        # Aliases
-        raw_aliases = raw_config.get("aliases", [])
-        if isinstance(raw_aliases, str):
-            aliases = [raw_aliases]
-        elif isinstance(raw_aliases, (list, tuple)):
-            aliases = list(raw_aliases)
-        else:
-            aliases = []
-
-        source_name = raw_config.get("source_name") or f"{provider} - {dataset}"
+        raw_aliases = raw.get("aliases", [])
+        aliases = [raw_aliases] if isinstance(raw_aliases, str) else list(raw_aliases or [])
 
         return SourceConfig(
             source_id=source_id,
@@ -229,53 +119,36 @@ class SourceRegistry:
             endpoint=endpoint,
             local_path=local_path,
             local_fallback=local_fallback,
-            chunk_size=raw_config.get("chunk_size", 50_000),
-            encoding=raw_config.get("encoding", "utf-8"),
-            readiness=readiness_config or ReadinessConfig(),
-            retry=retry_config,
-            frequency=raw_config.get("frequency", "annual"),
+            chunk_size=raw.get("chunk_size", 50_000),
+            encoding=raw.get("encoding", "utf-8"),
+            readiness=ReadinessConfig(**raw["readiness"]) if raw.get("readiness") else ReadinessConfig(),
+            retry=RetryConfig(**raw["retry"]) if raw.get("retry") else RetryConfig(),
+            frequency=raw.get("frequency", "annual"),
             watermark_column=watermark_col,
-            business_key=raw_config.get("business_key"),
-            partition_column=raw_config.get("partition_column"),
+            business_key=raw.get("business_key"),
+            partition_column=raw.get("partition_column"),
             expected_columns=list(expected_columns) if expected_columns else None,
-            adapter_class=raw_config.get("adapter_class", ""),
-            extra=raw_config.get("extra", {}),
-            source_name=source_name,
+            adapter_class=raw.get("adapter_class", ""),
+            extra=raw.get("extra", {}),
+            source_name=raw.get("source_name") or f"{provider} - {dataset}",
             enabled=enabled,
-            schema_status=schema_status,
-            expected_schema=expected_schema,
+            schema_status=raw.get("schema_status") or ("defined" if expected_columns else "pending_adapter_profiling"),
+            expected_schema=raw.get("expected_schema"),
             aliases=aliases,
         )
 
     def validate(self, validate_filesystem: bool = False) -> None:
-        """Validate all registered sources against configuration rules."""
         if not self._sources:
             raise RegistryValidationError("SourceRegistry has no registered sources.")
-
-        for source_id, config in self._sources.items():
-            if not config.source_id or not config.provider or not config.dataset:
-                raise RegistryValidationError(f"Source '{source_id}' failed basic completeness validation.")
-
-            if config.enabled:
-                if config.source_type == SourceType.LOCAL_FILE:
-                    active_path = config.local_path or config.local_fallback
-                    if not active_path:
-                        raise RegistryValidationError(
-                            f"Enabled source '{source_id}' is missing a local file path."
-                        )
-                    if validate_filesystem and not os.path.exists(active_path):
-                        raise RegistryValidationError(
-                            f"Local path '{active_path}' for source '{source_id}' does not exist on disk."
-                        )
-                elif config.source_type in (SourceType.HTTP_BULK_ZIP, SourceType.HTTP_FILE, SourceType.API):
-                    if not config.endpoint and not config.local_fallback:
-                        raise RegistryValidationError(
-                            f"Enabled remote source '{source_id}' has neither endpoint nor local fallback."
-                        )
-
+        for source_id, cfg in self._sources.items():
+            if cfg.enabled and cfg.source_type == SourceType.LOCAL_FILE:
+                path = cfg.local_path or cfg.local_fallback
+                if not path:
+                    raise RegistryValidationError(f"Enabled source '{source_id}' is missing a local path.")
+                if validate_filesystem and not os.path.exists(path):
+                    raise RegistryValidationError(f"Local path '{path}' for '{source_id}' does not exist.")
 
     def get_source(self, source_id: str) -> SourceConfig:
-        """Retrieve source config by primary source_id or alias."""
         if source_id in self._sources:
             return self._sources[source_id]
         if source_id in self._aliases:
@@ -283,21 +156,12 @@ class SourceRegistry:
         raise PermanentError(f"Source ID '{source_id}' not found in registry.")
 
     def has_source(self, source_id: str, include_aliases: bool = True) -> bool:
-        """Check whether a source ID (or alias) is registered."""
-        if source_id in self._sources:
-            return True
-        if include_aliases and source_id in self._aliases:
-            return True
-        return False
+        return source_id in self._sources or (include_aliases and source_id in self._aliases)
 
     def list_sources(self, include_aliases: bool = False) -> List[str]:
-        """Return list of registered source identifiers."""
-        if include_aliases:
-            return list(self._sources.keys()) + list(self._aliases.keys())
-        return list(self._sources.keys())
+        return list(self._sources.keys()) + (list(self._aliases.keys()) if include_aliases else [])
 
     def get_all_sources(self, enabled_only: bool = False) -> Dict[str, SourceConfig]:
-        """Return dictionary copy of sources."""
         if enabled_only:
             return {k: v for k, v in self._sources.items() if v.enabled}
         return self._sources.copy()

@@ -1,5 +1,8 @@
 """Trade preprocessing keeps invalid observations for shared quarantine."""
-from pyspark.sql import functions as F
+try:
+    from pyspark.sql import functions as F
+except ImportError:
+    F = None
 from silver.transformers.faostat_source import identifier, sql_rule, source_values
 
 

@@ -1,105 +1,78 @@
-"""Abstract base class for source-specific adapters.
-
-Every data source (FAOSTAT, USDA, World Bank, NSO, …) must implement a
-concrete subclass of :class:`BaseSourceAdapter`.  The adapter is responsible
-*only* for reaching the external source and extracting raw data — no
-business transformation, no Silver logic, no Gold aggregation.
-
-Bronze ingestion is **lossless / pass-through replication**.
-"""
+"""Lớp cơ sở và hàm kiểm tra file nguồn dùng chung cho các Adapter tầng Bronze."""
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Iterator
+import os
+from typing import Iterator, Tuple
 
 from ingestion.core.config import SourceConfig
+from ingestion.core.enums import SourceType
 from ingestion.core.result import DataChunk, ReadinessResult
 
 
+def check_local_path(
+    config: SourceConfig,
+    *,
+    expect_dir: bool = False,
+    extensions: Tuple[str, ...] = (),
+) -> Tuple[Optional_path, Optional_res]:  # pragma: no cover
+    """Hàm phụ trợ kiểm tra file/thư mục nguồn local đã sẵn sàng hay chưa."""
+
+
+del check_local_path  # Định nghĩa đầy đủ ngay bên dưới
+
+
+def check_local_path(
+    config: SourceConfig,
+    *,
+    expect_dir: bool = False,
+    extensions: Tuple[str, ...] = (),
+) -> Tuple[str | None, ReadinessResult | None]:
+    """Kiểm tra đường dẫn nguồn local: tồn tại, quyền đọc, kích thước > 0 và đúng đuôi file."""
+    if config.source_type != SourceType.LOCAL_FILE:
+        return None, ReadinessResult(ready=False, reason=f"Unsupported source_type: {config.source_type}")
+
+    path = config.local_path or config.local_fallback
+    if not path:
+        return None, ReadinessResult(ready=False, reason=f"Missing local_path for {config.source_id}")
+    if not os.path.exists(path):
+        return None, ReadinessResult(ready=False, reason=f"Local path not found: {path}")
+    if expect_dir and not os.path.isdir(path):
+        return None, ReadinessResult(ready=False, reason=f"Expected directory, got file: {path}")
+    if not expect_dir and os.path.isdir(path):
+        return None, ReadinessResult(ready=False, reason=f"Expected file, got directory: {path}")
+    if not os.access(path, os.R_OK):
+        return None, ReadinessResult(ready=False, reason=f"Local path not readable: {path}")
+
+    if os.path.isdir(path):
+        files = [os.path.join(path, f) for f in os.listdir(path) if not f.startswith(".")]
+        size = sum(os.path.getsize(f) for f in files if os.path.isfile(f))
+    else:
+        size = os.path.getsize(path)
+        if extensions and not path.lower().endswith(extensions):
+            return None, ReadinessResult(ready=False, reason=f"Unsupported extension for {path}")
+
+    if size == 0:
+        return None, ReadinessResult(ready=False, reason=f"Source is empty (0 bytes): {path}")
+
+    min_bytes = config.readiness.min_file_size_bytes if config.readiness else 0
+    if min_bytes and size < min_bytes:
+        return None, ReadinessResult(ready=False, reason=f"File size {size} < min_file_size_bytes {min_bytes}")
+
+    return path, None
+
+
 class BaseSourceAdapter(ABC):
-    """Contract that every source adapter must satisfy.
+    """Giao diện chung của các Adapter đọc dữ liệu thô."""
 
-    Lifecycle (called by the ingestion engine):
-
-    1. ``check_readiness(config)``  →  can we reach the source?
-    2. ``extract_full(config)``     →  full snapshot extraction
-       **or**
-       ``extract_incremental(config, watermark)``  →  delta extraction
-    """
-
-    # ------------------------------------------------------------------
-    # Readiness
-    # ------------------------------------------------------------------
     @abstractmethod
     def check_readiness(self, config: SourceConfig) -> ReadinessResult:
-        """Probe the source and return whether it is ready for extraction.
+        """Kiểm tra nguồn dữ liệu đã sẵn sàng để đọc chưa."""
 
-        Must **not** have side-effects (no data download).
-        """
-
-    # ------------------------------------------------------------------
-    # Full extraction
-    # ------------------------------------------------------------------
     @abstractmethod
-    def extract_full(
-        self,
-        config: SourceConfig,
-        *,
-        download_dir: str,
-    ) -> Iterator[DataChunk]:
-        """Download/read the full dataset and yield it in chunks.
+    def extract_full(self, config: SourceConfig, *, download_dir: str) -> Iterator[DataChunk]:
+        """Đọc toàn bộ dữ liệu nguồn và trả về từng DataChunk."""
 
-        Parameters
-        ----------
-        config:
-            Source configuration from the registry.
-        download_dir:
-            Local directory where downloaded artifacts are staged.
-
-        Yields
-        ------
-        DataChunk
-            Successive chunks of extracted data (e.g. 50 000-row DataFrames).
-
-        Notes
-        -----
-        * The adapter MUST stream / chunk large datasets — never load the
-          entire file into memory.
-        * The adapter MUST NOT perform business transformations.
-        """
-
-    # ------------------------------------------------------------------
-    # Incremental extraction (opt-in)
-    # ------------------------------------------------------------------
-    def extract_incremental(
-        self,
-        config: SourceConfig,
-        watermark: object,
-        *,
-        download_dir: str,
-    ) -> Iterator[DataChunk]:
-        """Extract only data newer than *watermark*.
-
-        Override this method in adapters whose source genuinely supports
-        incremental semantics (e.g. an API with ``updated_since``).
-
-        The default implementation raises :class:`NotImplementedError` —
-        which is correct for bulk-snapshot sources.
-        """
-        raise NotImplementedError(
-            f"Source '{config.source_id}' does not support incremental "
-            f"extraction.  Its load_strategy should be FULL."
-        )
-
-    # ------------------------------------------------------------------
-    # Artifact checksum (after download)
-    # ------------------------------------------------------------------
     def get_artifact_checksum(self, artifact_path: str) -> str | None:
-        """Return the SHA-256 hex digest of the downloaded artifact.
-
-        Adapters may override this for custom hashing strategies (e.g.
-        hashing only the ZIP, not the extracted CSV).  The default
-        implementation is handled by the engine using ``hashing.py``.
-        """
         return None

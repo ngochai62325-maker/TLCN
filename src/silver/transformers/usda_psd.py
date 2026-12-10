@@ -1,6 +1,9 @@
 """Preserve market-year semantics and raw values during vectorized unpivot."""
 import re
-from pyspark.sql import functions as F
+try:
+    from pyspark.sql import functions as F
+except ImportError:
+    F = None
 from silver.transformers.faostat_source import sql_rule, source_values
 
 
