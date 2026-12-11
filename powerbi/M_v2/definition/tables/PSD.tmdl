@@ -77,12 +77,12 @@ table PSD
 		mode: import
 		source =
 				let
-				    Raw = Csv.Document(File.Contents(ExportFolder & "\usda_psd.csv"), [Delimiter=",", Columns=11, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Raw = Csv.Document(Web.Contents(ExportBaseUrl, [RelativePath="usda_psd.csv"]), [Delimiter=",", Columns=11, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
 				    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),
 				    Checked = if Table.ColumnNames(Headers) = {"market_year", "crop_year", "geography_key", "country", "product_key", "product", "attribute", "unit", "value", "observation_present", "aggregation_rule"} then Headers else error "CSV schema mismatch",
 				    Missing = Table.ReplaceValue(Checked, "", null, Replacer.ReplaceValue, Table.ColumnNames(Checked)),
 				    Typed = Table.TransformColumnTypes(Missing, {{"market_year", Int64.Type}, {"crop_year", type text}, {"geography_key", type text}, {"country", type text}, {"product_key", type text}, {"product", type text}, {"attribute", type text}, {"unit", type text}, {"value", type number}, {"observation_present", type logical}, {"aggregation_rule", type text}}, "en-US"),
-				    Manifest = Json.Document(File.Contents(ExportFolder & "\export_manifest.json")),
+				    Manifest = Json.Document(Web.Contents(ExportBaseUrl, [RelativePath="export_manifest.json"])),
 				    Entry = Record.Field(Manifest[outputs], "usda_psd.csv"),
 				    Accepted = if Manifest[status] = "COMPLETE" and Manifest[format_version] = "powerbi-csv-2" and Table.RowCount(Typed) = Entry[rows] then Typed else error "Verify the immutable mart bundle before refresh",
 				    With_attribute_vi = Table.AddColumn(Accepted, "attribute_vi", each if [attribute] = "Production" then "Sản xuất" else if [attribute] = "Domestic Consumption" then "Tiêu dùng nội địa" else if [attribute] = "Exports" then "Xuất khẩu" else if [attribute] = "Ending Stocks" then "Tồn kho cuối kỳ" else [attribute], type text)

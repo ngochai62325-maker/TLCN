@@ -12,7 +12,7 @@ annotation PBI_ProTooling = ["DevMode","DaxQueryView_Desktop"]
 
 annotation __PBI_TimeIntelligenceEnabled = 0
 
-annotation PBI_QueryOrder = ["BenchmarkMonth","CalendarYear","FAO","NSOAnnual","NSOSeasonal","NSOYield","PSD","QuoteDate","SUA","Trade","USDAPrice","VNQuote","WB","KeyMeasures","ExportFolder"]
+annotation PBI_QueryOrder = ["BenchmarkMonth","CalendarYear","FAO","NSOAnnual","NSOSeasonal","NSOYield","PSD","QuoteDate","SUA","Trade","USDAPrice","VNQuote","WB","KeyMeasures","ExportBaseUrl"]
 
 ref table BenchmarkMonth
 ref table CalendarYear

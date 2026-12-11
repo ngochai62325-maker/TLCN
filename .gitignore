@@ -52,6 +52,7 @@ docs/*
 exports/powerbi/
 *.abf
 *.pbip.bak
+powerbi/**/.pbi/localSettings.json
 
 docx_tlcn.drawio.xml
 

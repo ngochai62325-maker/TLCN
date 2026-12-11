@@ -1,0 +1,140 @@
+"""Unit tests for scripts/serve_powerbi.py and Power BI M_v2 Web.Contents configuration."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+import threading
+import unittest
+import urllib.error
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import serve_powerbi  # noqa: E402
+
+TABLE_FILES = {
+    "FAO.tmdl": "fao_production.csv",
+    "NSOAnnual.tmdl": "nso_national_annual.csv",
+    "NSOSeasonal.tmdl": "nso_national_seasonal.csv",
+    "NSOYield.tmdl": "nso_reported_yield.csv",
+    "PSD.tmdl": "usda_psd.csv",
+    "SUA.tmdl": "sua_components.csv",
+    "Trade.tmdl": "trade_exports.csv",
+    "USDAPrice.tmdl": "usda_price_reference.csv",
+    "VNQuote.tmdl": "vn_quote.csv",
+    "WB.tmdl": "wb_benchmark.csv",
+}
+
+
+def _write_bundle(root: Path, name: str, timestamp: str, batch: str, status: str = "COMPLETE") -> Path:
+    bundle = root / name
+    bundle.mkdir(parents=True, exist_ok=True)
+    outputs = {}
+    for filename in serve_powerbi.ALLOWED_FILES:
+        if filename == "export_manifest.json":
+            continue
+        content = f"col1\n{name}\n".encode("utf-8-sig")
+        (bundle / filename).write_bytes(content)
+        outputs[filename] = {"filename": filename, "rows": 1}
+    manifest = {
+        "status": status,
+        "format_version": "powerbi-csv-2",
+        "published_batch": batch,
+        "export_timestamp": timestamp,
+        "outputs": outputs,
+    }
+    (bundle / "export_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return bundle
+
+
+class ServePowerBITests(unittest.TestCase):
+    def test_resolve_latest_bundle_picks_newest_complete(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_bundle(root, "b_old", "2026-11-10T00:00:00+00:00", "a" * 64)
+            _write_bundle(root, "b_new", "2026-11-26T04:09:11+00:00", "b" * 64)
+            _write_bundle(root, "b_incomplete", "2026-12-01T00:00:00+00:00", "c" * 64, status="STAGING")
+            _write_bundle(root, ".powerbi-staging", "2026-12-02T00:00:00+00:00", "d" * 64)
+
+            bundle_dir, manifest = serve_powerbi.resolve_latest_bundle(root)
+            self.assertEqual(bundle_dir.name, "b_new")
+            self.assertEqual(manifest["published_batch"], "b" * 64)
+
+    def test_resolve_latest_bundle_raises_when_empty(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(FileNotFoundError):
+                serve_powerbi.resolve_latest_bundle(Path(tmp))
+
+    def test_http_server_serves_files_rejects_bad_paths_and_picks_up_new_bundle(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = _write_bundle(root, "bundle_1", "2026-11-10T00:00:00+00:00", "1" * 64)
+            server = serve_powerbi.create_server(root, host="127.0.0.1", port=0)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base = f"http://127.0.0.1:{server.server_address[1]}"
+
+                with urllib.request.urlopen(f"{base}/health") as resp:
+                    self.assertEqual(resp.status, 200)
+                    health = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(health["bundle"], "bundle_1")
+                    self.assertEqual(health["published_batch"], "1" * 64)
+
+                with urllib.request.urlopen(f"{base}/export_manifest.json") as resp:
+                    self.assertEqual(resp.status, 200)
+                    self.assertIn("application/json", resp.headers.get("Content-Type", ""))
+                    self.assertEqual(resp.read(), (first / "export_manifest.json").read_bytes())
+
+                with urllib.request.urlopen(f"{base}/nso_reported_yield.csv") as resp:
+                    self.assertEqual(resp.status, 200)
+                    self.assertIn("text/csv", resp.headers.get("Content-Type", ""))
+                    self.assertEqual(resp.read(), (first / "nso_reported_yield.csv").read_bytes())
+
+                for bad_path in ("/../secret.txt", "/unknown.csv", "/subdir/export_manifest.json"):
+                    with self.assertRaises(urllib.error.HTTPError) as ctx:
+                        urllib.request.urlopen(f"{base}{bad_path}")
+                    self.assertEqual(ctx.exception.code, 404)
+
+                second = _write_bundle(root, "bundle_2", "2026-11-26T04:09:11+00:00", "2" * 64)
+                with urllib.request.urlopen(f"{base}/health") as resp:
+                    health2 = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(health2["bundle"], "bundle_2")
+
+                with urllib.request.urlopen(f"{base}/export_manifest.json") as resp:
+                    self.assertEqual(resp.read(), (second / "export_manifest.json").read_bytes())
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=5)
+
+    def test_m_v2_tmdl_uses_export_base_url_and_web_contents(self):
+        m_v2 = ROOT / "powerbi" / "M_v2" / "definition"
+        expr_text = (m_v2 / "expressions.tmdl").read_text(encoding="utf-8")
+        self.assertIn('expression ExportBaseUrl = "http://127.0.0.1:18090"', expr_text)
+        self.assertNotIn("ExportFolder", expr_text)
+        self.assertNotIn("C:\\", expr_text)
+
+        model_text = (m_v2 / "model.tmdl").read_text(encoding="utf-8")
+        self.assertIn('"ExportBaseUrl"', model_text)
+        self.assertNotIn('"ExportFolder"', model_text)
+
+        for tmdl_name, csv_name in TABLE_FILES.items():
+            text = (m_v2 / "tables" / tmdl_name).read_text(encoding="utf-8")
+            self.assertIn(f'Web.Contents(ExportBaseUrl, [RelativePath="{csv_name}"])', text)
+            self.assertIn('Web.Contents(ExportBaseUrl, [RelativePath="export_manifest.json"])', text)
+            self.assertNotIn("File.Contents", text)
+            self.assertNotIn("ExportFolder", text)
+            self.assertNotIn("C:\\", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

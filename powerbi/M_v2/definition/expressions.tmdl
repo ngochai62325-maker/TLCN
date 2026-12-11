@@ -1,4 +1,4 @@
-expression ExportFolder = "C:\Windows_Application\TLCN\exports\powerbi\bc31b3261e91_20261126T040911Z_7b568588" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+expression ExportBaseUrl = "http://127.0.0.1:18090" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
 	lineageTag: dfccacd8-c940-5109-ba77-84568b2a34fc
 
 	annotation PBI_ResultType = Text
