@@ -1,8 +1,9 @@
-"""Small deterministic Power BI extracts & publication fence from one published Gold snapshot set."""
+"""Deterministic Power BI 11-CSV mart extracts & publication fence from one published Gold snapshot set."""
+from collections import Counter
 from contextlib import contextmanager
 import csv
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 import hashlib
 import json
 import os
@@ -15,7 +16,16 @@ import pandas as pd
 
 from analytics import VERSION
 from analytics.client import EDAClient, load_manifest
+from analytics.marts.metrics import integer, number, require
+from analytics.marts.report_marts import (
+    SCHEMAS as REPORT_MART_SCHEMAS,
+    build as build_report_marts,
+    check as check_report_mart,
+    contracts as report_mart_contracts,
+)
 from analytics.queries import PERIODS, compile_query, validate
+from gold.keys import fingerprint
+from gold.spec import load_spec
 
 OPERATIONS = {'publication', 'fact_overview', 'nso_scope_catalogue', 'nso_observations',
               'catalogue', 'fao_production', 'sua', 'psd', 'price_observations', 'trade'}
@@ -43,8 +53,8 @@ def publication_fence(payload):
     yield
     check_manifest(load_manifest(), payload)
 
-FORMAT_VERSION = 'powerbi-csv-1'
-SCHEMAS = {
+FORMAT_VERSION = 'powerbi-csv-2'
+BASE_SCHEMAS = {
     'fact_overview.csv': [('fact_name','text'),('rows_total','integer'),('numeric_rows','integer'),('present_null_rows','integer'),
         ('numeric_coverage_pct','decimal?'),('period_min','text?'),('period_max','text?'),('represented_periods','integer'),('period_grain','text')],
     'nso_national_annual.csv': [('year','integer'),('production_t','decimal?'),('area_ha','decimal?'),('publication','text'),
@@ -53,33 +63,9 @@ SCHEMAS = {
         ('geography_scope','text'),('production_present','boolean'),('season_label_vi','text')],
     'nso_reported_yield.csv': [('year','integer'),('yield_kg_ha','decimal?'),('publication','text'),('yield_present','boolean')],
 }
+SCHEMAS = {**BASE_SCHEMAS, **REPORT_MART_SCHEMAS}
 SEASONS = {'winter_spring':'Đông xuân','summer_autumn':'Hè thu','summer_autumn_autumn_winter':'Hè thu và Thu đông','main_season':'Vụ mùa'}
 DEFINITION_FIELDS = ('query','parameters','version','definition_sha256','compiled_sql_sha256')
-
-
-def require(frame, fields):
-    if not isinstance(frame, pd.DataFrame) or frame.columns.duplicated().any() or not set(fields) <= set(frame.columns):
-        raise ValueError('Analytics output schema drift')
-    if len(frame)>5000:
-        raise ValueError('Analytics row budget exceeded')
-    return frame
-
-
-def number(value):
-    if value is None or (not isinstance(value,str) and pd.isna(value)):
-        return None
-    if isinstance(value,bool):
-        raise ValueError('Boolean is not an observation value')
-    try: out=Decimal(str(value))
-    except InvalidOperation: raise ValueError('Invalid observation number') from None
-    if not out.is_finite():raise ValueError('Non-finite observation')
-    return out
-
-
-def integer(value):
-    out=number(value)
-    if out is None or out<0 or out!=out.to_integral_value():raise ValueError('Invalid non-negative integer')
-    return int(out)
 
 
 def period_text(value, kind):
@@ -160,44 +146,67 @@ def check_rows(name, rows):
 
 
 def verify_bundle(folder, verify_sql_provenance=True):
-    folder=Path(folder)
-    manifest=json.loads((folder/'export_manifest.json').read_text(encoding='utf-8'))
-    schemas=dict(SCHEMAS)
-    if manifest.get('format_version')=='powerbi-csv-2':
-        from analytics.marts.powerbi import SCHEMAS as extra
-        schemas.update(extra)
-    if manifest.get('status')!='COMPLETE' or manifest.get('format_version') not in (FORMAT_VERSION,'powerbi-csv-2') or set(manifest.get('outputs',{}))!=set(schemas):
+    folder = Path(folder)
+    manifest = json.loads((folder / 'export_manifest.json').read_text(encoding='utf-8'))
+    if (
+        manifest.get('status') != 'COMPLETE'
+        or manifest.get('format_version') != FORMAT_VERSION
+        or set(manifest.get('outputs', {})) != set(SCHEMAS)
+    ):
         raise ValueError('Incomplete/unknown export manifest')
-    if not re.fullmatch(r'[0-9a-f]{64}',manifest.get('published_batch','')):raise ValueError('Missing batch identity')
-    for name,schema in schemas.items():
-        record=manifest['outputs'][name];path=folder/name
-        if path.is_symlink() or record['filename']!=name or record['schema']!=[{'name':n,'type':t} for n,t in schema] or sha256(path)!=record['sha256']:
+    if not re.fullmatch(r'[0-9a-f]{64}', manifest.get('published_batch', '')):
+        raise ValueError('Missing batch identity')
+    for name, schema in SCHEMAS.items():
+        record = manifest['outputs'][name]
+        path = folder / name
+        if (
+            path.is_symlink()
+            or record['filename'] != name
+            or record['schema'] != [{'name': n, 'type': t} for n, t in schema]
+            or sha256(path) != record['sha256']
+        ):
             raise ValueError('CSV checksum/schema mismatch')
-        rows=csv_read(path,schema)
-        if len(rows)!=record['rows']:raise ValueError('CSV row count mismatch')
-        if name in SCHEMAS:check_rows(name,rows)
+        rows = csv_read(path, schema)
+        if len(rows) != record['rows']:
+            raise ValueError('CSV row count mismatch')
+        if name in BASE_SCHEMAS:
+            check_rows(name, rows)
         else:
-            from analytics.marts.powerbi import check
-            check(name,rows)
-    if manifest.get('format_version')=='powerbi-csv-2':
-        from analytics.marts.powerbi import contracts
-        from gold.keys import fingerprint
-        expected=contracts()
-        if manifest.get('mart_contracts')!=expected or manifest.get('mart_contracts_sha256')!=fingerprint(expected):raise ValueError('Mart contract version/fingerprint drift')
-        from gold.spec import load_spec
-        from collections import Counter
-        if set(manifest.get('snapshots',{}))!=set(load_spec()) or manifest.get('source_namespace')!='iceberg.gold_local':raise ValueError('Incomplete mart snapshot context')
-        counts=Counter(r['query'] for r in manifest.get('sql_definitions',[]))
-        if not (counts['publication']==2 and counts['fact_overview']==9 and counts['nso_scope_catalogue']==2 and counts['nso_observations']==2 and counts['catalogue']==3 and counts['fao_production']==1 and counts['price_observations']>=2 and counts['sua']==1 and counts['psd']==1 and counts['trade']==5):raise ValueError('Incomplete mart SQL provenance inventory')
-        if verify_sql_provenance:
-            bound={'outputs':manifest['snapshots']}
-            from analytics.queries import compile_query
-            for record in manifest.get('sql_definitions',[]):
-                sql,digest=compile_query(record['query'],record['parameters'],bound)
-                if record['version']!=VERSION or digest!=record['definition_sha256'] or hashlib.sha256((sql or '').encode()).hexdigest()!=record['compiled_sql_sha256']:raise ValueError('Mart SQL provenance mismatch')
-        overview=csv_read(folder/'fact_overview.csv',SCHEMAS['fact_overview.csv'])
-        for field,col in [('fact_observations','rows_total'),('numeric_observations','numeric_rows'),('present_null_observations','present_null_rows')]:
-            if manifest['reconciliation'][field]!=sum(r[col] for r in overview):raise ValueError('Manifest count reconciliation mismatch')
+            check_report_mart(name, rows)
+
+    expected = report_mart_contracts()
+    if manifest.get('mart_contracts') != expected or manifest.get('mart_contracts_sha256') != fingerprint(expected):
+        raise ValueError('Mart contract version/fingerprint drift')
+    if set(manifest.get('snapshots', {})) != set(load_spec()) or manifest.get('source_namespace') != 'iceberg.gold_local':
+        raise ValueError('Incomplete mart snapshot context')
+    counts = Counter(r['query'] for r in manifest.get('sql_definitions', []))
+    if not (
+        counts['publication'] == 2
+        and counts['fact_overview'] == 9
+        and counts['nso_scope_catalogue'] == 2
+        and counts['nso_observations'] == 2
+        and counts['catalogue'] == 3
+        and counts['fao_production'] == 1
+        and counts['price_observations'] >= 2
+        and counts['sua'] == 1
+        and counts['psd'] == 1
+        and counts['trade'] == 5
+    ):
+        raise ValueError('Incomplete mart SQL provenance inventory')
+    if verify_sql_provenance:
+        bound = {'outputs': manifest['snapshots']}
+        for record in manifest.get('sql_definitions', []):
+            sql, digest = compile_query(record['query'], record['parameters'], bound)
+            if (
+                record['version'] != VERSION
+                or digest != record['definition_sha256']
+                or hashlib.sha256((sql or '').encode()).hexdigest() != record['compiled_sql_sha256']
+            ):
+                raise ValueError('Mart SQL provenance mismatch')
+    overview = csv_read(folder / 'fact_overview.csv', BASE_SCHEMAS['fact_overview.csv'])
+    for field, col in [('fact_observations', 'rows_total'), ('numeric_observations', 'numeric_rows'), ('present_null_observations', 'present_null_rows')]:
+        if manifest['reconciliation'][field] != sum(r[col] for r in overview):
+            raise ValueError('Manifest count reconciliation mismatch')
     return manifest
 
 
@@ -288,87 +297,126 @@ def nso_exports(data,yields):
         release_status_counts={table:frame.release_status.value_counts(dropna=False).to_dict() for table,frame in [('V06.12.csv',data),('V06.14.csv',yields)]})
 
 
-def cleanup_owned(folder,root):
+def cleanup_owned(folder, root):
     """Only our known flat files, never recursive deletion of a computed path."""
-    if folder is None or not folder.exists():return
-    if folder.resolve().parent!=root.resolve() or folder.is_symlink():raise RuntimeError('Unsafe export cleanup target')
-    from analytics.marts.powerbi import SCHEMAS as extra
-    for name in ['export_manifest.json',*SCHEMAS,*extra]:
-        path=folder/name
-        if path.exists() and path.is_file() and not path.is_symlink():path.unlink()
+    if folder is None or not folder.exists():
+        return
+    if folder.resolve().parent != root.resolve() or folder.is_symlink():
+        raise RuntimeError('Unsafe export cleanup target')
+    for name in ['export_manifest.json', *SCHEMAS]:
+        path = folder / name
+        if path.exists() and path.is_file() and not path.is_symlink():
+            path.unlink()
     folder.rmdir()
 
 
-def export_bundle(root,client=None,fence=publication_fence,report=False):
-    started=time.monotonic()
-    root=Path(root).resolve();root.mkdir(parents=True,exist_ok=True)
+def export_bundle(root, client=None, fence=publication_fence):
+    started = time.monotonic()
+    root = Path(root).resolve()
+    root.mkdir(parents=True, exist_ok=True)
     # Normal inherited workspace ACLs, including on Windows. mkdtemp(mode=700)
     # would make the promoted report folder inaccessible to restricted readers.
-    stage=root/('.powerbi-'+uuid.uuid4().hex);stage.mkdir();promoted=None
+    stage = root / ('.powerbi-' + uuid.uuid4().hex)
+    stage.mkdir()
+    promoted = None
     try:
-        session=ExportSession(client if client is not None else EDAClient())
-        info,pins,published_rows=session.publication();overview=[]
-        for fact,kind in sorted(PERIODS.items()):
-            frame=require(session.query('fact_overview',fact=fact),['rows','numeric_observations','missing_observations','first_period','last_period','represented_periods'])
-            if len(frame)!=1:raise ValueError('Expected full-data singleton aggregate')
-            r=frame.iloc[0];total,numeric,missing=map(integer,[r['rows'],r.numeric_observations,r.missing_observations])
-            if total!=published_rows[fact]:raise ValueError('Fact/manifest row reconciliation failed')
-            overview.append(dict(fact_name=fact,rows_total=total,numeric_rows=numeric,present_null_rows=missing,
-                numeric_coverage_pct=(Decimal(numeric)*100/total).quantize(Decimal('.00000001')) if total else None,
-                period_min=period_text(r.first_period,kind),period_max=period_text(r.last_period,kind),represented_periods=integer(r.represented_periods),
-                period_grain={'market_year':'marketing_year','reference_year':'reference_year','month_key':'calendar_month','date_key':'calendar_date','year_key':'calendar_year'}[kind]))
-        check_rows('fact_overview.csv',overview)
-        data,scope=observations(session,'V06.12.csv',{'production','area'})
-        yields,yield_scope=observations(session,'V06.14.csv',{'yield'})
-        files,lineage,reconciliation=nso_exports(data,yields);files['fact_overview.csv']=overview
-        schemas=dict(SCHEMAS)
-        if report:
-            from analytics.marts.powerbi import build,SCHEMAS as extra
-            extra_files,extra_lineage,extra_reconciliation=build(session)
-            files.update(extra_files);lineage.update(extra_lineage);reconciliation.update(extra_reconciliation);schemas.update(extra)
-        outputs={}
-        for name,schema in schemas.items():
-            write_csv(stage/name,files[name],schema)
-            if csv_read(stage/name,schema)!=files[name]:raise ValueError('CSV exact roundtrip reconciliation failed')
-            outputs[name]=dict(filename=name,schema=[{'name':n,'type':t} for n,t in schema],rows=len(files[name]),sha256=sha256(stage/name),encoding='utf-8-sig')
-        end_info,end_pins,end_rows=session.publication()
-        if (info,pins,published_rows)!=(end_info,end_pins,end_rows):raise RuntimeError('Publication changed during export')
-        payload=dict(batch=session.batch,manifest_sha256=session.manifest_sha,snapshots=pins,definitions=session.definitions)
-        export_id=uuid.uuid4().hex
-        final=root/(session.batch[:12]+'_'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'_'+export_id[:8])
-        if final.exists() or final.parent!=root:raise RuntimeError('Unsafe/non-unique export destination')
+        session = ExportSession(client if client is not None else EDAClient())
+        info, pins, published_rows = session.publication()
+        overview = []
+        for fact, kind in sorted(PERIODS.items()):
+            frame = require(session.query('fact_overview', fact=fact), ['rows', 'numeric_observations', 'missing_observations', 'first_period', 'last_period', 'represented_periods'])
+            if len(frame) != 1:
+                raise ValueError('Expected full-data singleton aggregate')
+            r = frame.iloc[0]
+            total, numeric, missing = map(integer, [r['rows'], r.numeric_observations, r.missing_observations])
+            if total != published_rows[fact]:
+                raise ValueError('Fact/manifest row reconciliation failed')
+            overview.append(
+                dict(
+                    fact_name=fact,
+                    rows_total=total,
+                    numeric_rows=numeric,
+                    present_null_rows=missing,
+                    numeric_coverage_pct=(Decimal(numeric) * 100 / total).quantize(Decimal('.00000001')) if total else None,
+                    period_min=period_text(r.first_period, kind),
+                    period_max=period_text(r.last_period, kind),
+                    represented_periods=integer(r.represented_periods),
+                    period_grain={'market_year': 'marketing_year', 'reference_year': 'reference_year', 'month_key': 'calendar_month', 'date_key': 'calendar_date', 'year_key': 'calendar_year'}[kind],
+                )
+            )
+        check_rows('fact_overview.csv', overview)
+        data, scope = observations(session, 'V06.12.csv', {'production', 'area'})
+        yields, yield_scope = observations(session, 'V06.14.csv', {'yield'})
+        files, lineage, reconciliation = nso_exports(data, yields)
+        files['fact_overview.csv'] = overview
+        extra_files, extra_lineage, extra_reconciliation = build_report_marts(session)
+        files.update(extra_files)
+        lineage.update(extra_lineage)
+        reconciliation.update(extra_reconciliation)
+        outputs = {}
+        for name, schema in SCHEMAS.items():
+            write_csv(stage / name, files[name], schema)
+            if csv_read(stage / name, schema) != files[name]:
+                raise ValueError('CSV exact roundtrip reconciliation failed')
+            outputs[name] = dict(filename=name, schema=[{'name': n, 'type': t} for n, t in schema], rows=len(files[name]), sha256=sha256(stage / name), encoding='utf-8-sig')
+        end_info, end_pins, end_rows = session.publication()
+        if (info, pins, published_rows) != (end_info, end_pins, end_rows):
+            raise RuntimeError('Publication changed during export')
+        payload = dict(batch=session.batch, manifest_sha256=session.manifest_sha, snapshots=pins, definitions=session.definitions)
+        export_id = uuid.uuid4().hex
+        final = root / (session.batch[:12] + '_' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + '_' + export_id[:8])
+        if final.exists() or final.parent != root:
+            raise RuntimeError('Unsafe/non-unique export destination')
         with fence(payload):
-            manifest=dict(status='COMPLETE',format_version='powerbi-csv-2' if report else FORMAT_VERSION,export_id=export_id,
-                export_timestamp=datetime.now(timezone.utc).isoformat(),published_batch=session.batch,gold_model=info['model'],
-                publication_manifest_sha256=session.manifest_sha,source_namespace='iceberg.gold_local',snapshots=pins,
-                sql_definitions=session.definitions,typed_scope={'annual_and_seasonal':scope,'reported_yield':yield_scope},outputs=outputs,
-                source_observation_lineage=lineage,reconciliation=dict(reconciliation,overview_rows=9,
-                    fact_observations=sum(r['rows_total'] for r in overview),numeric_observations=sum(r['numeric_rows'] for r in overview),
-                    present_null_observations=sum(r['present_null_rows'] for r in overview)),
-                semantics={'presence':'true + blank numeric cell = present-NULL; false + blank = absent observation; 0 stays numeric zero',
-                    'scope':'source-scoped national; no official geography conversion; quantity only; annual and seasonal kept separate',
-                    'coverage_pct':'numeric_rows / rows_total * 100, rounded to eight decimal places; undefined when rows_total=0',
-                    'publication_fence':'Gold/source shared locks held during atomic directory promotion; manifest verified again before release'})
-            if report:
-                from analytics.marts.powerbi import contracts
-                from gold.keys import fingerprint
-                manifest['mart_contracts']=contracts()
-                manifest['mart_contracts_sha256']=fingerprint(manifest['mart_contracts'])
-                evidence=session.client.evidence
-                manifest['performance']={
-                    'wall_seconds_before_promotion':time.monotonic()-started,
-                    'analytics_requests':len(evidence),
-                    'trino_requests':sum(bool(e.get('query_id')) for e in evidence),
-                    'sql_seconds':sum(e.get('query_seconds',0) for e in evidence),
-                    'client_seconds':sum(e.get('client_seconds',0) for e in evidence),
-                    'output_rows':sum(v['rows'] for v in outputs.values()),
-                    'output_csv_bytes':sum((stage/n).stat().st_size for n in outputs),
-                    'queries':[{k:e[k] for k in ('query','query_id','query_seconds','client_seconds','row_count','response_bytes','stats') if k in e} for e in evidence]}
-            (stage/'export_manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2,default=str),encoding='utf-8')
+            mart_contracts = report_mart_contracts()
+            evidence = session.client.evidence
+            manifest = dict(
+                status='COMPLETE',
+                format_version=FORMAT_VERSION,
+                export_id=export_id,
+                export_timestamp=datetime.now(timezone.utc).isoformat(),
+                published_batch=session.batch,
+                gold_model=info['model'],
+                publication_manifest_sha256=session.manifest_sha,
+                source_namespace='iceberg.gold_local',
+                snapshots=pins,
+                sql_definitions=session.definitions,
+                typed_scope={'annual_and_seasonal': scope, 'reported_yield': yield_scope},
+                outputs=outputs,
+                source_observation_lineage=lineage,
+                reconciliation=dict(
+                    reconciliation,
+                    overview_rows=9,
+                    fact_observations=sum(r['rows_total'] for r in overview),
+                    numeric_observations=sum(r['numeric_rows'] for r in overview),
+                    present_null_observations=sum(r['present_null_rows'] for r in overview),
+                ),
+                semantics={
+                    'presence': 'true + blank numeric cell = present-NULL; false + blank = absent observation; 0 stays numeric zero',
+                    'scope': 'source-scoped national; no official geography conversion; quantity only; annual and seasonal kept separate',
+                    'coverage_pct': 'numeric_rows / rows_total * 100, rounded to eight decimal places; undefined when rows_total=0',
+                    'publication_fence': 'Gold/source shared locks held during atomic directory promotion; manifest verified again before release',
+                },
+                mart_contracts=mart_contracts,
+                mart_contracts_sha256=fingerprint(mart_contracts),
+                performance={
+                    'wall_seconds_before_promotion': time.monotonic() - started,
+                    'analytics_requests': len(evidence),
+                    'trino_requests': sum(bool(e.get('query_id')) for e in evidence),
+                    'sql_seconds': sum(e.get('query_seconds', 0) for e in evidence),
+                    'client_seconds': sum(e.get('client_seconds', 0) for e in evidence),
+                    'output_rows': sum(v['rows'] for v in outputs.values()),
+                    'output_csv_bytes': sum((stage / n).stat().st_size for n in outputs),
+                    'queries': [{k: e[k] for k in ('query', 'query_id', 'query_seconds', 'client_seconds', 'row_count', 'response_bytes', 'stats') if k in e} for e in evidence],
+                },
+            )
+            (stage / 'export_manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2, default=str), encoding='utf-8')
             verify_bundle(stage)
-            os.rename(stage,final);promoted=final
+            os.rename(stage, final)
+            promoted = final
         verify_bundle(final)
-        return final,manifest
+        return final, manifest
     except BaseException:
-        cleanup_owned(promoted,root);cleanup_owned(stage,root)
+        cleanup_owned(promoted, root)
+        cleanup_owned(stage, root)
         raise

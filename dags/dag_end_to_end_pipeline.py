@@ -52,7 +52,7 @@ def run_export_marts(conf: dict | None = None, root: Path = ROOT) -> dict:
     if conf.get("export_powerbi", True):
         from analytics.powerbi import export_bundle
 
-        folder, manifest = export_bundle(Path(root) / "exports" / "powerbi", report=True)
+        folder, manifest = export_bundle(Path(root) / "exports" / "powerbi")
         summary["powerbi"] = {
             "status": "DATA_MARTS_EXPORTED",
             "bundle": str(folder),

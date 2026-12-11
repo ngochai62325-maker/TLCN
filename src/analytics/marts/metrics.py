@@ -1,5 +1,32 @@
 """Independent Python reference calculations for model/filter acceptance."""
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
+
+import pandas as pd
+
+
+def require(frame, fields):
+    if not isinstance(frame, pd.DataFrame) or frame.columns.duplicated().any() or not set(fields) <= set(frame.columns):
+        raise ValueError('Analytics output schema drift')
+    if len(frame)>5000:
+        raise ValueError('Analytics row budget exceeded')
+    return frame
+
+
+def number(value):
+    if value is None or (not isinstance(value,str) and pd.isna(value)):
+        return None
+    if isinstance(value,bool):
+        raise ValueError('Boolean is not an observation value')
+    try: out=Decimal(str(value))
+    except InvalidOperation: raise ValueError('Invalid observation number') from None
+    if not out.is_finite():raise ValueError('Non-finite observation')
+    return out
+
+
+def integer(value):
+    out=number(value)
+    if out is None or out<0 or out!=out.to_integral_value():raise ValueError('Invalid non-negative integer')
+    return int(out)
 
 
 def paired_ratio(rows,numerator,denominator,factor=1):

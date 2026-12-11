@@ -9,8 +9,8 @@ import pandas as pd
 import pytest
 
 from analytics import VERSION
-from analytics.marts.powerbi import SCHEMAS as MART_SCHEMAS
-from analytics.powerbi import ExportSession, SCHEMAS, csv_read, export_bundle, publication_fence, verify_bundle
+from analytics.marts.report_marts import SCHEMAS as MART_SCHEMAS
+from analytics.powerbi import BASE_SCHEMAS, ExportSession, SCHEMAS, csv_read, export_bundle, publication_fence, verify_bundle
 from analytics.queries import PERIODS, compile_query
 from gold.keys import fingerprint, key
 from gold.rules import SUA
@@ -94,7 +94,9 @@ class Client:
         elif name == "nso_observations":
             frame = source_rows(params["source_table"])
         else:
-            raise AssertionError(name)
+            identities = {n: key("fixture_identity", [n]) for n in ("wb", "vn", "usda", "rice", "yb_th", "yb_vn", "yb_in", "yb_pk")}
+            stub_params = {k: next((n for n, h in identities.items() if h == v), v) for k, v in params.items()}
+            frame = _mart_query(name, **stub_params).replace(identities)
         return self.mutate(self, name, params, frame) if self.mutate else frame
 
 
@@ -141,9 +143,12 @@ def _mart_query(name, **p):
 def test_complete_export_exact_cells_utf8_and_manifest(tmp_path):
     folder, m = export_bundle(tmp_path, Client(), fence=lambda p: nullcontext())
     assert folder.parent == tmp_path and verify_bundle(folder)["status"] == "COMPLETE"
+    assert m["format_version"] == "powerbi-csv-2"
     assert m["published_batch"] == BATCH and len(m["snapshots"]) == 17
     assert m["reconciliation"]["fact_observations"] == 27
-    assert {n: v["rows"] for n, v in m["outputs"].items()} == {"fact_overview.csv": 9, "nso_national_annual.csv": 3, "nso_national_seasonal.csv": 3, "nso_reported_yield.csv": 3}
+    assert set(m["outputs"]) == set(SCHEMAS) == set(BASE_SCHEMAS) | set(MART_SCHEMAS)
+    assert len(m["outputs"]) == 11
+    assert {n: m["outputs"][n]["rows"] for n in BASE_SCHEMAS} == {"fact_overview.csv": 9, "nso_national_annual.csv": 3, "nso_national_seasonal.csv": 3, "nso_reported_yield.csv": 3}
     annual = csv_read(folder / "nso_national_annual.csv", SCHEMAS["nso_national_annual.csv"])
     assert annual[0]["production_t"] == Decimal("123456789.12345678")
     assert annual[1]["production_t"] is None and annual[1]["production_present"] is True
@@ -154,21 +159,9 @@ def test_complete_export_exact_cells_utf8_and_manifest(tmp_path):
 
 
 def test_complete_11_csv_powerbi_bundle_and_tampering_rejected(tmp_path):
-    class ReportClient(Client):
-        def query(self, name, **params):
-            if name in ("publication", "fact_overview", "nso_scope_catalogue", "nso_observations"):
-                return super().query(name, **params)
-            identities = {n: key("fixture_identity", [n]) for n in ("wb", "vn", "usda", "rice", "yb_th", "yb_vn", "yb_in", "yb_pk")}
-            stub_params = {k: next((n for n, h in identities.items() if h == v), v) for k, v in params.items()}
-            frame = _mart_query(name, **stub_params).replace(identities)
-            bound = {"outputs": {n: {"uuid": "uuid-" + n, "snapshot_id": "123"} for n in load_spec()}}
-            sql, digest = compile_query(name, params, bound)
-            self.evidence.append(dict(query=name, parameters=params, version=VERSION, cache="DISABLED", batch=BATCH, manifest_sha256=MANIFEST, definition_sha256=digest, compiled_sql_sha256=hashlib.sha256(sql.encode()).hexdigest()))
-            return frame
-
-    folder, m = export_bundle(tmp_path, ReportClient(), fence=lambda p: nullcontext(), report=True)
+    folder, m = export_bundle(tmp_path, Client(), fence=lambda p: nullcontext())
     assert m["format_version"] == "powerbi-csv-2"
-    assert set(m["outputs"]) == set(SCHEMAS) | set(MART_SCHEMAS)
+    assert set(m["outputs"]) == set(SCHEMAS)
     assert len(m["outputs"]) == 11
     assert verify_bundle(folder)["status"] == "COMPLETE"
 

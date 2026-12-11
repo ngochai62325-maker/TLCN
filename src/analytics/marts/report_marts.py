@@ -2,7 +2,7 @@
 
 Overview for Thesis Defense:
 ============================
-Called by `export_bundle(..., report=True)` in `src/analytics/powerbi.py` (which already
+Called by `export_bundle(...)` in `src/analytics/powerbi.py` (which already
 builds `fact_overview.csv`, `nso_national_annual.csv`, `nso_national_seasonal.csv`, and
 `nso_reported_yield.csv`). This module queries Gold through `ExportSession` (Trino) and
 builds the remaining 7 CSV marts used by the 5-page Power BI report:
@@ -20,7 +20,7 @@ import itertools
 import json
 import math
 
-from analytics.powerbi import require, number, integer
+from analytics.marts.metrics import integer, number, require
 from gold.rules import SUA, metric_rule
 
 CONTRACT_VERSION='powerbi-marts-1'

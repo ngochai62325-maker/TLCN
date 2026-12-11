@@ -12,10 +12,10 @@ Gold MVP gồm **8 physical dimensions, 9 physical facts và 4 version-controlle
 **Streamlit Dashboard đã ngừng vĩnh viễn. Power BI Desktop Free là công cụ reporting hiện hành.** Bronze/Silver/Gold và sáu notebooks EDA được giữ; Python chỉ xuất CSV từ một published Gold batch qua Analytics allowlist/read gate. Không cần Power BI Pro hoặc cloud publication để tự dựng/lưu report local.
 
 ```powershell
-python -m jobs.analytics.build_powerbi_marts
+python -m jobs.analytics.export_powerbi
 ```
 
-**DATA_MARTS_POWERBI_COMPLETE (đã bỏ Trang 1 Tổng quan).** Tám subject marts/10 CSV nghiệp vụ (kèm `fact_overview.csv` trong bundle để đối soát manifest), năm trang report nghiệp vụ tiếng Việt (`p01`–`p05`), 14 bảng semantic model (gồm bảng thuần `KeyMeasures` chứa 169 measures) và 55 DAX checks trong `validation.dax`. Report thật đã Save As/mở lại tại `powerbi/TLCN_Rice_Analytics.pbix` (local, Git-ignored); mở bằng `Invoke-Item .\powerbi\TLCN_Rice_Analytics.pbix`. Source PBIP/TMDL/PBIR ở `powerbi/`. Dữ liệu là extract, không tự live refresh với Gold. [Cách dùng/refresh](docs/powerbi/REPORT_IMPLEMENTATION.md) · [Nghiệm thu](docs/powerbi/REPORT_VALIDATION.md) · [Mart design](docs/analytics/DATA_MART_DESIGN.md) · [EDA findings lịch sử](docs/analytics/EDA_FINDINGS.md). Default exporter v1 bốn CSV vẫn được giữ.
+**DATA_MARTS_POWERBI_COMPLETE (đã bỏ Trang 1 Tổng quan).** Tám subject marts/10 CSV nghiệp vụ (kèm `fact_overview.csv` trong bundle để đối soát manifest), năm trang report nghiệp vụ tiếng Việt (`p01`–`p05`), 14 bảng semantic model (gồm bảng thuần `KeyMeasures` chứa 169 measures) và 55 DAX checks trong `validation.dax`. Report thật đã Save As/mở lại tại `powerbi/TLCN_Rice_Analytics.pbix` (local, Git-ignored); mở bằng `Invoke-Item .\powerbi\TLCN_Rice_Analytics.pbix`. Source PBIP/TMDL/PBIR ở `powerbi/`. Dữ liệu là extract, không tự live refresh với Gold. [Cách dùng/refresh](docs/powerbi/REPORT_IMPLEMENTATION.md) · [Nghiệm thu](docs/powerbi/REPORT_VALIDATION.md) · [Mart design](docs/analytics/DATA_MART_DESIGN.md) · [EDA findings lịch sử](docs/analytics/EDA_FINDINGS.md).
 
 ## 1. Dịch vụ & Cổng Localhost
 
@@ -78,7 +78,7 @@ Trong Power BI Desktop:
 2. Đổi parameter **`ExportFolder`** sang đường dẫn `$bundle` vừa in ra (dùng chung 1 parameter cho toàn bộ bảng, không sửa path từng CSV).
 3. Chọn **OK → Close & Apply → Refresh** để nạp dữ liệu mới cho 5 trang (`p01`–`p05`), sau đó bấm **Save**.
 
-> Nếu cần xuất lại Power BI marts thủ công mà không chạy lại DAG, dùng `python -m jobs.analytics.build_powerbi_marts`. Chi tiết xem tại [hướng dẫn Power BI](docs/powerbi/REPORT_IMPLEMENTATION.md).
+> Nếu cần xuất lại Power BI marts thủ công mà không chạy lại DAG, dùng `python -m jobs.analytics.export_powerbi`. Chi tiết xem tại [hướng dẫn Power BI](docs/powerbi/REPORT_IMPLEMENTATION.md).
 
 ### 3.2. Chạy pipeline Dự báo giá gạo (Forecasting)
 

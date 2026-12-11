@@ -18,7 +18,6 @@ def test_module_import_has_no_execution_side_effect(name):
         "jobs.silver.run_all_silver",
         "jobs.gold.run_gold",
         "jobs.gold.query_gold",
-        "jobs.analytics.build_powerbi_marts",
         "jobs.analytics.export_powerbi",
         "jobs.forecasting.extract_gold_prices",
         "jobs.forecasting.build_forecasting_mart",

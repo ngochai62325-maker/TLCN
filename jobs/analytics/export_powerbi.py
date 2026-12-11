@@ -1,4 +1,4 @@
-"""Export verified published-Gold CSVs for local Power BI Desktop Import."""
+"""Export all 11 verified published-Gold CSV marts for local Power BI Desktop Import."""
 import argparse
 import json
 from pathlib import Path
@@ -11,7 +11,6 @@ sys.path.insert(0, str(ROOT / "src"))
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--verify", type=Path, help="Offline CSV checksums/schema/row counts; does not verify current publication")
-    parser.add_argument("--report", action="store_true", help="Export version 2: all 11 Power BI CSV marts")
     args = parser.parse_args()
     from analytics.powerbi import export_bundle, verify_bundle
 
@@ -19,7 +18,7 @@ def main():
         manifest = verify_bundle(args.verify)
         print(json.dumps(dict(status="VERIFIED_OFFLINE", bundle=str(args.verify.resolve()), published_batch=manifest["published_batch"])))
     else:
-        folder, manifest = export_bundle(ROOT / "exports/powerbi", report=args.report)
+        folder, manifest = export_bundle(ROOT / "exports/powerbi")
         print(
             json.dumps(
                 dict(
