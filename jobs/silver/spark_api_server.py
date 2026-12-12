@@ -41,6 +41,26 @@ def _stop_warm_spark():
         except Exception:
             pass
         _WARM_SPARK = None
+    try:
+        from pyspark import SparkContext
+        gw = getattr(SparkContext, "_gateway", None)
+        if gw is not None:
+            proc = getattr(gw, "proc", None)
+            try:
+                gw.shutdown()
+            except Exception:
+                pass
+            if proc is not None and proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=10)
+                except Exception:
+                    proc.kill()
+                    proc.wait(timeout=5)
+            SparkContext._gateway = None
+            SparkContext._jvm = None
+    except Exception:
+        pass
 
 
 def _schedule_idle_stop(seconds=60.0):
@@ -190,7 +210,14 @@ class SparkApiHandler(BaseHTTPRequestHandler):
 
 def main():
     logging.basicConfig(level=logging.INFO)
-    ThreadingHTTPServer(("0.0.0.0", 5005), SparkApiHandler).serve_forever()
+    server = ThreadingHTTPServer(("0.0.0.0", 5005), SparkApiHandler)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        _stop_warm_spark()
 
 
 if __name__ == "__main__":
