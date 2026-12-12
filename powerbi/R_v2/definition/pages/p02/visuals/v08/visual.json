@@ -23,11 +23,11 @@
                       "Entity": "KeyMeasures"
                     }
                   },
-                  "Property": "V2 FAO Tăng trưởng sản lượng (%)"
+                  "Property": "V2 FAO Nước dẫn đầu sản lượng"
                 }
               },
-              "queryRef": "KeyMeasures.V2 FAO Tăng trưởng sản lượng (%)",
-              "displayName": "Tăng trưởng sản lượng giai đoạn"
+              "queryRef": "KeyMeasures.V2 FAO Nước dẫn đầu sản lượng",
+              "displayName": "Nước sản lượng số 1"
             }
           ]
         }
@@ -276,7 +276,7 @@
                       "Entity": "KeyMeasures"
                     }
                   },
-                  "Property": "V2 FAO Ref Giai đoạn"
+                  "Property": "V2 FAO Ref Nước dẫn đầu"
                 }
               }
             },
@@ -296,7 +296,7 @@
                 }
               }
             ],
-            "metadata": "KeyMeasures.V2 FAO Tăng trưởng sản lượng (%)",
+            "metadata": "KeyMeasures.V2 FAO Nước dẫn đầu sản lượng",
             "id": "ref1"
           }
         }
@@ -324,7 +324,7 @@
             }
           },
           "selector": {
-            "metadata": "KeyMeasures.V2 FAO Tăng trưởng sản lượng (%)",
+            "metadata": "KeyMeasures.V2 FAO Nước dẫn đầu sản lượng",
             "id": "ref1"
           }
         }
@@ -363,7 +363,7 @@
             "outerPadding": {
               "expr": {
                 "Literal": {
-                  "Value": "0D"
+                  "Value": "3D"
                 }
               }
             }
@@ -417,7 +417,7 @@
             }
           },
           "selector": {
-            "metadata": "KeyMeasures.V2 FAO Tăng trưởng sản lượng (%)",
+            "metadata": "KeyMeasures.V2 FAO Nước dẫn đầu sản lượng",
             "id": "ref1"
           }
         }
@@ -633,7 +633,7 @@
                 "Entity": "KeyMeasures"
               }
             },
-            "Property": "V2 FAO Tăng trưởng sản lượng (%)"
+            "Property": "V2 FAO Nước dẫn đầu sản lượng"
           }
         },
         "type": "Advanced"

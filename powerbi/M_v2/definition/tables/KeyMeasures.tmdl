@@ -1005,7 +1005,7 @@ table KeyMeasures
 	measure 'V2 WB Ref Giai đoạn' = "World Bank · " & FORMAT(MIN(WB[year]), "0") & " – " & FORMAT(MAX(WB[year]), "0")
 		lineageTag: 914c97af-3f11-5380-99e1-6926bf1c80fc
 
-	measure 'V2 VN Ref Báo giá' = FORMAT(COUNTROWS(FILTER(VNQuote, NOT ISBLANK(VNQuote[price_vnd_kg]))), "#,0") & " quan sát ĐBSCL (VND/kg)"
+	measure 'V2 VN Ref Báo giá' = "Từ " & FORMAT(COUNTROWS(FILTER(VNQuote, NOT ISBLANK(VNQuote[price_vnd_kg]))), "#,0") & " quan sát ĐBSCL"
 		lineageTag: 2c5fb0c5-9643-5302-9350-c9ad18a0e1be
 
 	measure 'V2 TM Tổng khối lượng XK (tấn)' = SUM(Trade[quantity_t])
@@ -1083,6 +1083,24 @@ table KeyMeasures
 	measure 'V2 DB Dự báo - XGBoost Đối thủ' = CALCULATE(AVERAGE(ForecastPredictions[predicted_usd_t]), KEEPFILTERS(ForecastPredictions[model_name] = "xgb_competitor"))
 		formatString: #,0.00
 		lineageTag: f3c30003-6d7e-4f80-9b03-1234567890d6
+
+	measure 'V2 FAO Nước dẫn đầu sản lượng' = VAR y = MAX(FAO[year]) VAR tbl = CALCULATETABLE(SUMMARIZE(FAO, FAO[area_name_vi], "prod", SUM(FAO[production_t])), REMOVEFILTERS(CalendarYear), FAO[year] = y) VAR top1 = TOPN(1, tbl, [prod], DESC) RETURN MAXX(top1, FAO[area_name_vi])
+		lineageTag: a1b2c3d4-1001-4a01-8b01-1234567890d1
+
+	measure 'V2 FAO Ref Nước dẫn đầu' = VAR y = MAX(FAO[year]) VAR totalProd = CALCULATE(SUM(FAO[production_t]), REMOVEFILTERS(CalendarYear), FAO[year] = y) VAR tbl = CALCULATETABLE(SUMMARIZE(FAO, FAO[area_name_vi], "prod", SUM(FAO[production_t])), REMOVEFILTERS(CalendarYear), FAO[year] = y) VAR topVal = MAXX(tbl, [prod]) VAR pct = DIVIDE(topVal, totalProd) RETURN "Đạt " & FORMAT(DIVIDE(topVal, 1000000), "#,0.0") & "M tấn (" & FORMAT(pct, "0.0%") & ")"
+		lineageTag: a1b2c3d4-1002-4a02-8b02-1234567890d2
+
+	measure 'V2 WB Tháng giá cao nhất' = VAR maxP = MAX(WB[price_usd_t]) VAR dt = MAXX(FILTER(WB, WB[price_usd_t] = maxP), WB[month_date]) RETURN IF(NOT ISBLANK(dt), FORMAT(dt, "MM/yyyy"), "Không có")
+		lineageTag: a1b2c3d4-1003-4a03-8b03-1234567890d3
+
+	measure 'V2 WB Ref Tháng cao nhất' = VAR maxP = MAX(WB[price_usd_t]) RETURN IF(NOT ISBLANK(maxP), FORMAT(maxP, "$#,0.00") & "/tấn", "")
+		lineageTag: a1b2c3d4-1004-4a04-8b04-1234567890d4
+
+	measure 'V2 WB Tháng giá thấp nhất' = VAR minP = MIN(WB[price_usd_t]) VAR dt = MAXX(FILTER(WB, WB[price_usd_t] = minP), WB[month_date]) RETURN IF(NOT ISBLANK(dt), FORMAT(dt, "MM/yyyy"), "Không có")
+		lineageTag: a1b2c3d4-1005-4a05-8b05-1234567890d5
+
+	measure 'V2 WB Ref Tháng thấp nhất' = VAR minP = MIN(WB[price_usd_t]) RETURN IF(NOT ISBLANK(minP), FORMAT(minP, "$#,0.00") & "/tấn", "")
+		lineageTag: a1b2c3d4-1006-4a06-8b06-1234567890d6
 
 	column _placeholder
 		dataType: string

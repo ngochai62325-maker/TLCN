@@ -5,13 +5,47 @@
     "x": 0,
     "y": 0,
     "z": 1,
-    "width": 1280,
     "height": 52,
+    "width": 1280,
     "tabOrder": 1
   },
   "visual": {
     "visualType": "textbox",
-    "drillFilterOtherVisuals": true,
+    "objects": {
+      "general": [
+        {
+          "properties": {
+            "paragraphs": [
+              {
+                "textRuns": [
+                  {
+                    "value": "Biến động Giá lúa gạo Đa tầng (Quốc tế & Nội địa ĐBSCL)",
+                    "textStyle": {
+                      "fontWeight": "bold",
+                      "fontFamily": "Segoe UI Semibold",
+                      "fontSize": "14pt",
+                      "color": "#ffffff"
+                    }
+                  }
+                ]
+              },
+              {
+                "textRuns": [
+                  {
+                    "value": "Theo dõi giá chuẩn World Bank (2000–2025), rủi ro biến động 12M, giá FOB 4 đối thủ (USDA) và giá thu mua ĐBSCL.",
+                    "textStyle": {
+                      "fontFamily": "Segoe UI",
+                      "fontSize": "8.5pt",
+                      "color": "#c5e3dc"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
     "visualContainerObjects": {
       "title": [
         {
@@ -118,40 +152,6 @@
         }
       ]
     },
-    "objects": {
-      "general": [
-        {
-          "properties": {
-            "paragraphs": [
-              {
-                "textRuns": [
-                  {
-                    "value": "Biến động Giá lúa gạo Đa tầng (Quốc tế & Nội địa ĐBSCL)",
-                    "textStyle": {
-                      "fontFamily": "Segoe UI Semibold",
-                      "fontSize": "14pt",
-                      "fontWeight": "bold",
-                      "color": "#FFFFFF"
-                    }
-                  }
-                ]
-              },
-              {
-                "textRuns": [
-                  {
-                    "value": "Theo dõi giá chuẩn World Bank (2000–2025), rủi ro biến động 12M, giá FOB 4 đối thủ (USDA) và giá thu mua ĐBSCL.",
-                    "textStyle": {
-                      "fontFamily": "Segoe UI",
-                      "fontSize": "8.5pt",
-                      "color": "#C5E3DC"
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        }
-      ]
-    }
+    "drillFilterOtherVisuals": true
   }
 }
