@@ -23,11 +23,11 @@
                       "Entity": "KeyMeasures"
                     }
                   },
-                  "Property": "V2 WB Giá đỉnh (USD/t)"
+                  "Property": "V2 WB Tháng giá cao nhất"
                 }
               },
-              "queryRef": "KeyMeasures.V2 WB Giá đỉnh (USD/t)",
-              "displayName": "Giá đỉnh lịch sử (USD/tấn)"
+              "queryRef": "KeyMeasures.V2 WB Tháng giá cao nhất",
+              "displayName": "Tháng giá cao nhất"
             }
           ]
         }
@@ -276,7 +276,7 @@
                       "Entity": "KeyMeasures"
                     }
                   },
-                  "Property": "V2 WB Ref Giai đoạn"
+                  "Property": "V2 WB Ref Tháng cao nhất"
                 }
               }
             },
@@ -296,7 +296,7 @@
                 }
               }
             ],
-            "metadata": "KeyMeasures.V2 WB Giá đỉnh (USD/t)",
+            "metadata": "KeyMeasures.V2 WB Tháng giá cao nhất",
             "id": "ref1"
           }
         }
@@ -324,7 +324,7 @@
             }
           },
           "selector": {
-            "metadata": "KeyMeasures.V2 WB Giá đỉnh (USD/t)",
+            "metadata": "KeyMeasures.V2 WB Tháng giá cao nhất",
             "id": "ref1"
           }
         }
@@ -417,7 +417,7 @@
             }
           },
           "selector": {
-            "metadata": "KeyMeasures.V2 WB Giá đỉnh (USD/t)",
+            "metadata": "KeyMeasures.V2 WB Tháng giá cao nhất",
             "id": "ref1"
           }
         }
@@ -633,7 +633,7 @@
                 "Entity": "KeyMeasures"
               }
             },
-            "Property": "V2 WB Giá đỉnh (USD/t)"
+            "Property": "V2 WB Tháng giá cao nhất"
           }
         },
         "type": "Advanced"

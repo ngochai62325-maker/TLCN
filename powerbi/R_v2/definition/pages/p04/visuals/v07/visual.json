@@ -23,11 +23,11 @@
                       "Entity": "KeyMeasures"
                     }
                   },
-                  "Property": "V2 WB Giá đáy (USD/t)"
+                  "Property": "V2 WB Tháng giá thấp nhất"
                 }
               },
-              "queryRef": "KeyMeasures.V2 WB Giá đáy (USD/t)",
-              "displayName": "Giá đáy lịch sử (USD/tấn)"
+              "queryRef": "KeyMeasures.V2 WB Tháng giá thấp nhất",
+              "displayName": "Tháng giá thấp nhất"
             }
           ]
         }
@@ -276,7 +276,7 @@
                       "Entity": "KeyMeasures"
                     }
                   },
-                  "Property": "V2 WB Ref Giai đoạn"
+                  "Property": "V2 WB Ref Tháng thấp nhất"
                 }
               }
             },
@@ -296,7 +296,7 @@
                 }
               }
             ],
-            "metadata": "KeyMeasures.V2 WB Giá đáy (USD/t)",
+            "metadata": "KeyMeasures.V2 WB Tháng giá thấp nhất",
             "id": "ref1"
           }
         }
@@ -324,7 +324,7 @@
             }
           },
           "selector": {
-            "metadata": "KeyMeasures.V2 WB Giá đáy (USD/t)",
+            "metadata": "KeyMeasures.V2 WB Tháng giá thấp nhất",
             "id": "ref1"
           }
         }
@@ -417,7 +417,7 @@
             }
           },
           "selector": {
-            "metadata": "KeyMeasures.V2 WB Giá đáy (USD/t)",
+            "metadata": "KeyMeasures.V2 WB Tháng giá thấp nhất",
             "id": "ref1"
           }
         }
@@ -633,7 +633,7 @@
                 "Entity": "KeyMeasures"
               }
             },
-            "Property": "V2 WB Giá đáy (USD/t)"
+            "Property": "V2 WB Tháng giá thấp nhất"
           }
         },
         "type": "Advanced"
