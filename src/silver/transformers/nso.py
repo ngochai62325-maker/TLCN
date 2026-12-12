@@ -93,7 +93,11 @@ def discrepancy_evidence(rows, policy):
                     low = 10 * max(Decimal(0), values[production] - half) / (values[area] + half)
                     high = 10 * (values[production] + half) / (values[area] - half)
                     if high < value - half or low > value + half:
-                        warn("NSO_AREA_YIELD_PRODUCTION", [area, key, production], {"implied_yield_interval": [str(low), str(high)]})
+                        warn(
+                            "NSO_AREA_YIELD_PRODUCTION",
+                            [area, key, production],
+                            {"implied_yield_interval": [str(low), str(high)], "reported_yield_half_step": str(half)},
+                        )
     return dict(warnings)
 
 
@@ -163,8 +167,13 @@ class NsoTransformer:
 
     def preprocess_with_read_context(self, df, context: BronzeReadContext):
         out = self._preprocess(df)
+        if not getattr(df, "_is_full_snapshot", False) and isinstance(context.bronze_read_snapshot_id, int) and context.bronze_read_snapshot_id > 0:
+            full = df.sparkSession.read.format("iceberg").option("snapshot-id", str(context.bronze_read_snapshot_id)).load(context.bronze_input)
+            diag_source = self._preprocess(full)
+        else:
+            diag_source = out
         diag_rows = (
-            out.filter("statistic_kind = 'quantity' AND _numeric_valid AND year IS NOT NULL AND value_source IS NOT NULL")
+            diag_source.filter("statistic_kind = 'quantity' AND _numeric_valid AND year IS NOT NULL AND value_source IS NOT NULL")
             .select(*self.business_keys, "value_source")
             .distinct()
             .collect()
@@ -239,7 +248,12 @@ class NsoTransformer:
             .withColumn(
                 "_numeric_valid",
                 F.col("missing_reason").isNotNull()
-                | (raw.rlike(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$") & F.col("value_source").isNotNull() & ~raw.rlike(r"^-.*[1-9]")),
+                | (
+                    raw.rlike(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$")
+                    & F.col("value_source").isNotNull()
+                    & ~raw.rlike(r"^-.*[1-9]")
+                    & ~raw.rlike(r"\.\d{8}\d*[1-9]\d*$")
+                ),
             )
             .withColumn(
                 "source_geography_key",
@@ -261,7 +275,13 @@ class NsoTransformer:
             .withColumn("geography_code", F.lit(None).cast("string"))
             .withColumn("boundary_version", F.lit(None).cast("string"))
             .withColumn("geography_mapping_version", F.lit(self.metadata["geography_mapping_version"]))
-            .withColumn("geography_evidence", F.when(national, F.lit(json.dumps(self.metadata["national_scope_evidence"], ensure_ascii=False, sort_keys=True))).otherwise(F.lit("Candidate labels only")))
+            .withColumn(
+                "geography_evidence",
+                F.when(
+                    national,
+                    F.lit(json.dumps(self.metadata["national_scope_evidence"], ensure_ascii=False, sort_keys=True)),
+                ).otherwise(F.lit("Candidate labels only; no approved historical code, boundary or hierarchy")),
+            )
             .withColumn("year", F.when(F.col("period_raw").rlike(r"^(?:So b\? )?[1-9]\d{3}$"), F.expr("try_cast(right(period_raw, 4) AS int)")))
             .withColumn("release_status", F.when(F.col("period_raw").startswith("So b? "), "provisional").otherwise("unconfirmed"))
         )

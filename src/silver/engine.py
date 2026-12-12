@@ -231,9 +231,14 @@ class IcebergMergeEngine:
                 return df
 
         order_cols = order_cols if order_cols is not None else ["_ingestion_timestamp", "_source_file"]
-        order = [F.col(c).desc_nulls_last() for c in order_cols if c in df.columns] + [
-            F.lit(1).asc()
-        ]
+        order = [F.col(c).desc_nulls_last() for c in order_cols if c in df.columns]
+        skip = set(business_keys) | set(order_cols) | {"_silver_processed_at"}
+        for field in df.schema:
+            if field.name not in skip:
+                val = F.to_json(F.col(field.name)) if field.dataType.typeName() in {"array", "map", "struct"} else F.col(field.name)
+                order.append(val.asc_nulls_first())
+        if not order:
+            order = [F.lit(1).asc()]
         window = Window.partitionBy(*business_keys).orderBy(*order)
         return df.withColumn("_row_num", F.row_number().over(window)).filter(F.col("_row_num") == 1).drop("_row_num")
 
@@ -277,6 +282,10 @@ class IcebergMergeEngine:
         view = "incoming_updates_" + uuid.uuid4().hex
         df.createOrReplaceTempView(view)
         keys_sql = " AND ".join(f"t.{quote(k)} = s.{quote(k)}" for k in business_keys)
+        freshness_sql = "true"
+        if "_ingestion_timestamp" in df.columns:
+            stamp = quote("_ingestion_timestamp")
+            freshness_sql = f"(t.{stamp} IS NULL OR s.{stamp} >= t.{stamp})"
         changed_cols = [c for c in df.columns if c != "_silver_processed_at"]
         diff_sql = " OR ".join(f"NOT (t.{quote(c)} <=> s.{quote(c)})" for c in changed_cols)
         updates_sql = ", ".join(f"t.{quote(c)} = s.{quote(c)}" for c in df.columns)
@@ -286,7 +295,7 @@ class IcebergMergeEngine:
             self.spark.sql(
                 f"""
                 MERGE INTO {table_identifier(target_table)} t USING {quote(view)} s ON {keys_sql}
-                WHEN MATCHED AND ({diff_sql}) THEN UPDATE SET {updates_sql}
+                WHEN MATCHED AND {freshness_sql} AND ({diff_sql}) THEN UPDATE SET {updates_sql}
                 WHEN NOT MATCHED THEN INSERT ({cols_sql}) VALUES ({vals_sql})
                 """
             )
@@ -341,6 +350,16 @@ class SilverQuarantineManager:
             F.col("dq_errors").cast(ERROR_TYPE).alias("errors"),
             payload.alias("payload"),
         ).dropDuplicates(["quarantine_record_id"])
+
+        incoming = letters.alias("s")
+        stored = self.spark.table(self.target_table).select("quarantine_record_id", "payload", "errors").alias("t")
+        matched = incoming.join(stored, F.col("s.quarantine_record_id") == F.col("t.quarantine_record_id"), "left")
+        exists = F.col("t.quarantine_record_id").isNotNull()
+        if not matched.filter(exists & ~F.col("s.payload").eqNullSafe(F.col("t.payload"))).isEmpty():
+            raise ValueError("Quarantine identity matches a different persisted payload")
+        letters = matched.filter(~exists | ~F.col("s.errors").eqNullSafe(F.col("t.errors"))).select("s.*")
+        if letters.isEmpty():
+            return
 
         view = "incoming_quarantine_" + uuid.uuid4().hex
         letters.createOrReplaceTempView(view)

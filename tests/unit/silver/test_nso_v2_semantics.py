@@ -32,3 +32,11 @@ def test_discrepancy_evidence_cross_table_and_seasonal_bounds():
     assert nso.discrepancy_evidence(seasonal, policy)
     seasonal[0]["value_source"] = Decimal("3.2")
     assert not nso.discrepancy_evidence(seasonal, policy)
+
+    yield_rows = [
+        _obs("V06.13.csv", "Hà Nội", 2021, "area", "annual", "10.0"),
+        _obs("V06.14.csv", "Hà Nội", 2021, "yield", "annual", "90.0"),
+        _obs("V06.15.csv", "Hà Nội", 2021, "production", "annual", "50.0"),
+    ]
+    yield_ev = nso.discrepancy_evidence(yield_rows, policy)
+    assert yield_ev and yield_ev[next(iter(yield_ev))][0]["detail"]["reported_yield_half_step"] == "0.05"

@@ -21,6 +21,11 @@ def test_validator_catches_empty_and_schema_drift(tmp_path):
     assert not res_schema.is_valid and res_schema.error_type == QuarantineErrorType.SCHEMA_DRIFT
     assert res_schema.schema_diff == {"missing_columns": ["year"]}
 
+    bom_csv = tmp_path / "bom_case.csv"
+    bom_csv.write_bytes(b"\xef\xbb\xbf Year , Value \n2024,10\n")
+    res_ok = BronzeQualityValidator().validate_file(str(bom_csv), expected_columns=["year", "VALUE"])
+    assert res_ok.is_valid
+
 
 def test_quarantine_manager_and_full_loader_block_bad_input(tmp_path, sample_source_config):
     raw = tmp_path / "empty.csv"

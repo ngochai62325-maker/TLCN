@@ -245,8 +245,11 @@ class SilverTransformationFramework:
             if read_snapshot_id is not None:
                 reader = reader.option("snapshot-id", str(read_snapshot_id))
             bronze = reader.load(contract.bronze_input)
-            if mode == "incremental" and run_id:
-                bronze = bronze.filter(F.col("_ingestion_run_id") == F.lit(run_id))
+            if mode == "incremental":
+                if run_id:
+                    bronze = bronze.filter(F.col("_ingestion_run_id") == F.lit(run_id))
+                if watermark:
+                    bronze = bronze.filter(F.col("_ingestion_timestamp") > F.lit(watermark))
 
             bronze = bronze.withColumn(
                 "_source_payload",

@@ -73,14 +73,18 @@ class BronzeQualityValidator:
         sep: str,
     ) -> ValidationResult:
         try:
-            sample = pd.read_csv(file_path, sep=sep, nrows=100, on_bad_lines="error")
+            try:
+                sample = pd.read_csv(file_path, sep=sep, nrows=100, encoding="utf-8-sig", on_bad_lines="error")
+            except UnicodeDecodeError:
+                sample = pd.read_csv(file_path, sep=sep, nrows=100, encoding="latin-1", on_bad_lines="error")
         except Exception as exc:
             return ValidationResult(
                 False, QuarantineErrorType.PARSE_FAILURE, f"CSV parse error: {exc}", file_size, checksum
             )
 
         if expected_columns:
-            missing = [c for c in expected_columns if c not in sample.columns]
+            actual_cols = {str(c).strip().lower() for c in sample.columns}
+            missing = [c for c in expected_columns if c.strip().lower() not in actual_cols]
             if missing:
                 return ValidationResult(
                     False,
