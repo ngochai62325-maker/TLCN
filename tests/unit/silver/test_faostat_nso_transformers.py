@@ -63,17 +63,17 @@ def test_measure_unit_conversion(spark, element, name, unit, value, expected, ca
 
 
 @pytest.mark.parametrize("override,rule", [
-    ({"unit": "USD"}, "HOANG_PROD_UNIT"),
+    ({"unit": "USD"}, "FAO_PROD_UNIT"),
     ({"year": "2020.5"}, "FAO_YEAR"),
     ({"year": None}, "FAO_REQUIRED"),
     ({"value": "broken"}, "FAO_NUMBER"),
     ({"value": "1e100"}, "FAO_NUMBER"),
     ({"area_code_m49_": None}, "FAO_REQUIRED"),
     ({"item_code_cpc_": "9999"}, "FAO_CPC"),
-    ({"element": "Yield"}, "HOANG_PROD_ELEMENT"),
-    ({"value": "-1"}, "HOANG_PROD_VALUE"),
-    ({"value": "-0.001"}, "HOANG_PROD_VALUE"),
-    ({"value": "-0.0000000000001"}, "HOANG_PROD_VALUE"),
+    ({"element": "Yield"}, "FAO_PROD_ELEMENT"),
+    ({"value": "-1"}, "FAO_PROD_VALUE"),
+    ({"value": "-0.001"}, "FAO_PROD_VALUE"),
+    ({"value": "-0.0000000000001"}, "FAO_PROD_VALUE"),
 ])
 def test_invalid_observations_reach_shared_quarantine_partition(spark, override, rule):
     transformer = FaostatProductionTransformer()

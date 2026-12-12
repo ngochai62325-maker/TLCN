@@ -32,8 +32,8 @@ class FaostatSupplyUtilizationTransformer(FaostatSourceTransformer):
                             "value", "Approved signed Residuals retained; review balance interpretation")
         residual["action"] = "LOG"
         return self.common_rules() + [
-            sql_rule("HOANG_SUA_VALUE", "NOT _negative_value OR element_code IN ('5071','5166')", "value", "Approved signed Stock Variation and Residuals; other measures cannot be negative"),
+            sql_rule("FAO_SUA_VALUE", "NOT _negative_value OR element_code IN ('5071','5166')", "value", "Approved signed Stock Variation and Residuals; other measures cannot be negative"),
             residual,
-            sql_rule("HOANG_SUA_UNIT", "_unit_mapping_valid", "unit", "Only observed tonne units are supported for SUA"),
-            sql_rule("HOANG_SUA_ELEMENT", pairs, "element", "Unknown or conflicting SUA element definition"),
+            sql_rule("FAO_SUA_UNIT", "_unit_mapping_valid", "unit", "Only observed tonne units are supported for SUA"),
+            sql_rule("FAO_SUA_ELEMENT", pairs, "element", "Unknown or conflicting SUA element definition"),
         ]

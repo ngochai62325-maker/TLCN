@@ -31,9 +31,9 @@ class FaostatProductionTransformer(FaostatSourceTransformer):
 
     def quality_rules(self):
         return self.common_rules() + [
-            sql_rule("HOANG_PROD_VALUE", "NOT _negative_value AND (value IS NULL OR value >= 0)", "value", "Production measures cannot be negative, including values rounded to zero"),
-            sql_rule("HOANG_PROD_UNIT", "_unit_mapping_valid AND NOT _conversion_overflow", "unit", "Unsupported element/unit pair or conversion overflow"),
-            sql_rule("HOANG_PROD_ELEMENT", "(element_code = '5312' AND element = 'Area harvested') OR "
+            sql_rule("FAO_PROD_VALUE", "NOT _negative_value AND (value IS NULL OR value >= 0)", "value", "Production measures cannot be negative, including values rounded to zero"),
+            sql_rule("FAO_PROD_UNIT", "_unit_mapping_valid AND NOT _conversion_overflow", "unit", "Unsupported element/unit pair or conversion overflow"),
+            sql_rule("FAO_PROD_ELEMENT", "(element_code = '5312' AND element = 'Area harvested') OR "
                      "(element_code = '5412' AND element = 'Yield') OR "
                      "(element_code = '5510' AND element = 'Production')", "element", "Element code/name must agree with source definitions"),
         ]

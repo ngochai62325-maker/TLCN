@@ -37,11 +37,11 @@ class FaostatMonthlyPriceTransformer(FaostatSourceTransformer):
         month_pairs = " OR ".join(f"(month_code = '{7001+i}' AND month_name = '{name}')"
                                   for i, name in enumerate(MONTH_NAMES))
         return self.common_rules() + [
-            sql_rule("HOANG_PRICE_VALUE", "NOT _negative_value AND (value IS NULL OR value >= 0)", "value", "Producer prices and indices cannot be negative"),
-            sql_rule("HOANG_PRICE_DATE", f"(month_code = '7021' AND month_name = 'Annual value' AND month IS NULL) OR ({month_pairs})", "month_code", "Annual/monthly codes must agree with source labels"),
-            sql_rule("HOANG_PRICE_UNIT", "(element_code = '5539' AND unit IS NULL) OR "
+            sql_rule("FAO_PRICE_VALUE", "NOT _negative_value AND (value IS NULL OR value >= 0)", "value", "Producer prices and indices cannot be negative"),
+            sql_rule("FAO_PRICE_DATE", f"(month_code = '7021' AND month_name = 'Annual value' AND month IS NULL) OR ({month_pairs})", "month_code", "Annual/monthly codes must agree with source labels"),
+            sql_rule("FAO_PRICE_UNIT", "(element_code = '5539' AND unit IS NULL) OR "
                      "(element_code IN ('5530','5531','5532') AND unit = currency)", "unit", "Index must not be treated as monetary price; source currencies remain distinct"),
-            sql_rule("HOANG_PRICE_ELEMENT", "(element_code = '5530' AND element = 'Producer Price (LCU/tonne)') OR "
+            sql_rule("FAO_PRICE_ELEMENT", "(element_code = '5530' AND element = 'Producer Price (LCU/tonne)') OR "
                      "(element_code = '5531' AND element = 'Producer Price (SLC/tonne)') OR "
                      "(element_code = '5532' AND element = 'Producer Price (USD/tonne)') OR "
                      "(element_code = '5539' AND element = 'Producer Price Index (2014-2016 = 100)')", "element", "Unknown or conflicting price element definition"),
