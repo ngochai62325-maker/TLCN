@@ -1,0 +1,191 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
+  "name": "v11",
+  "position": {
+    "x": 542,
+    "y": 432,
+    "z": 11,
+    "width": 726,
+    "height": 276,
+    "tabOrder": 11
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "ForecastMetrics"
+                    }
+                  },
+                  "Property": "model_label_vi"
+                }
+              },
+              "queryRef": "ForecastMetrics.model_label_vi",
+              "active": true,
+              "displayName": "Mô hình"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "ForecastMetrics"
+                    }
+                  },
+                  "Property": "eval_period_vi"
+                }
+              },
+              "queryRef": "ForecastMetrics.eval_period_vi",
+              "active": true,
+              "displayName": "Giai đoạn"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "ForecastMetrics"
+                    }
+                  },
+                  "Property": "n_months"
+                }
+              },
+              "queryRef": "ForecastMetrics.n_months",
+              "active": true,
+              "displayName": "Số tháng"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "KeyMeasures"
+                    }
+                  },
+                  "Property": "V2 DB MAE TB (USD/t)"
+                }
+              },
+              "queryRef": "KeyMeasures.V2 DB MAE TB (USD/t)",
+              "active": true,
+              "displayName": "MAE (USD/t)"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "KeyMeasures"
+                    }
+                  },
+                  "Property": "V2 DB RMSE TB (USD/t)"
+                }
+              },
+              "queryRef": "KeyMeasures.V2 DB RMSE TB (USD/t)",
+              "active": true,
+              "displayName": "RMSE (USD/t)"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "KeyMeasures"
+                    }
+                  },
+                  "Property": "V2 DB MAPE TB (%)"
+                }
+              },
+              "queryRef": "KeyMeasures.V2 DB MAPE TB (%)",
+              "active": true,
+              "displayName": "MAPE (%)"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Measure": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "KeyMeasures"
+                  }
+                },
+                "Property": "V2 DB MAPE TB (%)"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ]
+      }
+    },
+    "objects": {
+      "total": [
+        {
+          "properties": {
+            "totals": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "visualContainerObjects": {
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Bảng tổng hợp chỉ số đánh giá 6 mô hình'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

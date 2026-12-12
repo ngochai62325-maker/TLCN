@@ -135,6 +135,68 @@ class ServePowerBITests(unittest.TestCase):
             self.assertNotIn("ExportFolder", text)
             self.assertNotIn("C:\\", text)
 
+        forecast_tables = {
+            "ForecastPredictions.tmdl": "forecast/forecast_predictions.csv",
+            "ForecastMetrics.tmdl": "forecast/forecast_metrics.csv",
+        }
+        for tmdl_name, rel_path in forecast_tables.items():
+            text = (m_v2 / "tables" / tmdl_name).read_text(encoding="utf-8")
+            self.assertIn(f'Web.Contents(ExportBaseUrl, [RelativePath="{rel_path}"])', text)
+            self.assertNotIn("File.Contents", text)
+            self.assertNotIn("C:\\", text)
+
+        r_v2 = ROOT / "powerbi" / "R_v2" / "definition" / "pages"
+        pages_meta = json.loads((r_v2 / "pages.json").read_text(encoding="utf-8"))
+        self.assertIn("p06", pages_meta["pageOrder"])
+        p06_dir = r_v2 / "p06"
+        self.assertTrue((p06_dir / "page.json").is_file())
+        for json_file in p06_dir.rglob("*.json"):
+            json.loads(json_file.read_text(encoding="utf-8"))
+
+    def test_http_server_serves_forecast_files_and_rejects_bad_paths(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            powerbi_root = root / "powerbi"
+            forecast_root = root / "forecast"
+            forecast_root.mkdir(parents=True)
+            _write_bundle(powerbi_root, "bundle_1", "2026-11-10T00:00:00+00:00", "1" * 64)
+            (forecast_root / "forecast_predictions.csv").write_text("month_key,model_name\n202301,naive\n", encoding="utf-8")
+            (forecast_root / "forecast_metrics.csv").write_text("model_name,mape\nnaive,3.0\n", encoding="utf-8")
+            (forecast_root / "dq19_cross_audit_report.json").write_text('{"status":"PASS"}', encoding="utf-8")
+
+            server = serve_powerbi.create_server(powerbi_root, host="127.0.0.1", port=0, forecast_root=forecast_root)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base = f"http://127.0.0.1:{server.server_address[1]}"
+                with urllib.request.urlopen(f"{base}/health") as resp:
+                    health = json.loads(resp.read().decode("utf-8"))
+                    self.assertEqual(
+                        health["forecast_files"],
+                        ["dq19_cross_audit_report.json", "forecast_metrics.csv", "forecast_predictions.csv"],
+                    )
+
+                with urllib.request.urlopen(f"{base}/forecast/forecast_predictions.csv") as resp:
+                    self.assertEqual(resp.status, 200)
+                    self.assertIn("text/csv", resp.headers.get("Content-Type", ""))
+                    self.assertIn("202301,naive", resp.read().decode("utf-8"))
+
+                with urllib.request.urlopen(f"{base}/forecast/dq19_cross_audit_report.json") as resp:
+                    self.assertEqual(resp.status, 200)
+                    self.assertIn("application/json", resp.headers.get("Content-Type", ""))
+                    self.assertEqual(json.loads(resp.read().decode("utf-8")), {"status": "PASS"})
+
+                for bad_path in ("/forecast/../secret.txt", "/forecast/unknown.csv", "/forecast/"):
+                    with self.assertRaises(urllib.error.HTTPError) as ctx:
+                        urllib.request.urlopen(f"{base}{bad_path}")
+                    self.assertEqual(ctx.exception.code, 404)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=5)
+
 
 if __name__ == "__main__":
     unittest.main()

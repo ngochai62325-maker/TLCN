@@ -12,7 +12,16 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 18090
 DEFAULT_EXPORTS_ROOT = ROOT / "exports" / "powerbi"
+DEFAULT_FORECAST_ROOT = ROOT / "exports" / "forecast"
 FORMAT_VERSION = "powerbi-csv-2"
+
+FORECAST_ALLOWED_FILES = frozenset(
+    {
+        "forecast_predictions.csv",
+        "forecast_metrics.csv",
+        "dq19_cross_audit_report.json",
+    }
+)
 
 ALLOWED_FILES = frozenset(
     {
@@ -84,8 +93,13 @@ def load_bundle(exports_root: Path, explicit_bundle: Path | None = None) -> tupl
     return resolve_latest_bundle(exports_root)
 
 
-def make_handler(exports_root: Path, explicit_bundle: Path | None = None):
-    """Build a request handler class bound to exports_root (or explicit_bundle)."""
+def make_handler(
+    exports_root: Path,
+    explicit_bundle: Path | None = None,
+    forecast_root: Path | None = None,
+):
+    """Build a request handler class bound to exports_root (or explicit_bundle) and forecast_root."""
+    active_forecast_root = Path(forecast_root) if forecast_root is not None else Path(exports_root).parent / "forecast"
 
     class PowerBIExportHandler(BaseHTTPRequestHandler):
         def _send_bytes(self, status: int, content_type: str, body: bytes, head_only: bool = False) -> None:
@@ -109,6 +123,15 @@ def make_handler(exports_root: Path, explicit_bundle: Path | None = None):
                 except FileNotFoundError as exc:
                     self._send_json(503, {"status": "error", "detail": str(exc)}, head_only=head_only)
                     return
+                forecast_files = (
+                    sorted(
+                        f
+                        for f in FORECAST_ALLOWED_FILES
+                        if (active_forecast_root / f).is_file() and not (active_forecast_root / f).is_symlink()
+                    )
+                    if active_forecast_root.is_dir()
+                    else []
+                )
                 self._send_json(
                     200,
                     {
@@ -117,9 +140,23 @@ def make_handler(exports_root: Path, explicit_bundle: Path | None = None):
                         "published_batch": manifest.get("published_batch"),
                         "export_timestamp": manifest.get("export_timestamp"),
                         "files": sorted(ALLOWED_FILES),
+                        "forecast_files": forecast_files,
                     },
                     head_only=head_only,
                 )
+                return
+
+            if req_path.startswith("/forecast/"):
+                filename = req_path[len("/forecast/"):]
+                if not filename or "/" in filename or "\\" in filename or ".." in filename or filename not in FORECAST_ALLOWED_FILES:
+                    self._send_json(404, {"status": "not_found"}, head_only=head_only)
+                    return
+                target = active_forecast_root / filename
+                if not target.is_file() or target.is_symlink():
+                    self._send_json(404, {"status": "not_found"}, head_only=head_only)
+                    return
+                content_type = "application/json; charset=utf-8" if filename.endswith(".json") else "text/csv; charset=utf-8"
+                self._send_bytes(200, content_type, target.read_bytes(), head_only=head_only)
                 return
 
             filename = req_path.lstrip("/")
@@ -158,9 +195,10 @@ def create_server(
     host: str = DEFAULT_HOST,
     port: int = DEFAULT_PORT,
     explicit_bundle: Path | None = None,
+    forecast_root: Path | None = None,
 ) -> ThreadingHTTPServer:
-    """Create a ThreadingHTTPServer serving the Power BI export bundle."""
-    handler_cls = make_handler(Path(exports_root), explicit_bundle=explicit_bundle)
+    """Create a ThreadingHTTPServer serving the Power BI export bundle and forecast CSVs."""
+    handler_cls = make_handler(Path(exports_root), explicit_bundle=explicit_bundle, forecast_root=forecast_root)
     return ThreadingHTTPServer((host, port), handler_cls)
 
 
@@ -179,15 +217,37 @@ def main(argv: list[str] | None = None) -> None:
         default=DEFAULT_EXPORTS_ROOT,
         help=f"Exports root directory (default: {DEFAULT_EXPORTS_ROOT})",
     )
+    parser.add_argument(
+        "--forecast-root",
+        type=Path,
+        default=DEFAULT_FORECAST_ROOT,
+        help=f"Forecast exports directory (default: {DEFAULT_FORECAST_ROOT})",
+    )
     parser.add_argument("--bundle", type=Path, default=None, help="Optional explicit bundle directory to serve")
     parser.add_argument("--open", action="store_true", help="Open powerbi/Rice_Analytics_v2.pbip on Windows after binding")
     args = parser.parse_args(argv)
 
     bundle_dir, manifest = load_bundle(args.exports_root, args.bundle)
-    server = create_server(args.exports_root, host=args.host, port=args.port, explicit_bundle=args.bundle)
+    server = create_server(
+        args.exports_root,
+        host=args.host,
+        port=args.port,
+        explicit_bundle=args.bundle,
+        forecast_root=args.forecast_root,
+    )
     actual_port = server.server_address[1]
+    forecast_ready = (
+        sorted(
+            f
+            for f in FORECAST_ALLOWED_FILES
+            if (args.forecast_root / f).is_file() and not (args.forecast_root / f).is_symlink()
+        )
+        if args.forecast_root.is_dir()
+        else []
+    )
     print(f"Serving Power BI exports at http://{args.host}:{actual_port}")
     print(f"Active bundle: {bundle_dir.name} (batch: {str(manifest.get('published_batch', ''))[:12]})")
+    print(f"Forecast files: {', '.join(forecast_ready) if forecast_ready else 'none'}")
     print("Press Ctrl+C to stop.")
 
     if args.open:

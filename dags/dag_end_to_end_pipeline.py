@@ -50,13 +50,18 @@ def run_export_marts(conf: dict | None = None, root: Path = ROOT) -> dict:
     summary: dict = {"status": "SUCCESS", "powerbi": None, "forecast_mart": None}
 
     if conf.get("export_powerbi", True):
-        from analytics.powerbi import export_bundle
+        from analytics.powerbi import export_bundle, verify_bundle
 
         folder, manifest = export_bundle(Path(root) / "exports" / "powerbi")
+        verified = False
+        if conf.get("verify_powerbi", True) and (Path(folder) / "export_manifest.json").is_file():
+            verify_bundle(folder, verify_sql_provenance=False)
+            verified = True
         summary["powerbi"] = {
             "status": "DATA_MARTS_EXPORTED",
             "bundle": str(folder),
             "published_batch": manifest["published_batch"],
+            "verified": verified,
             "rows": {name: info["rows"] for name, info in manifest["outputs"].items()},
         }
 
@@ -75,6 +80,42 @@ def run_export_marts(conf: dict | None = None, root: Path = ROOT) -> dict:
         summary["forecast_mart"] = {"provenance": prov, "dq19": dq19}
 
     return summary
+
+
+def run_forecasting_models(conf: dict | None = None, root: Path = ROOT) -> dict:
+    """Chạy pipeline dự báo giá gạo từ forecasting_mart.csv nếu môi trường có đủ thư viện ML."""
+    conf = conf or {}
+    if not conf.get("run_forecasting", True):
+        return {"status": "SKIPPED_BY_CONF"}
+
+    forecast_dir = Path(root) / "exports" / "forecast"
+    mart_csv = forecast_dir / "forecasting_mart.csv"
+    raw_csv = forecast_dir / "gold_prices_monthly.csv"
+    if not mart_csv.is_file():
+        return {"status": "SKIPPED_NO_MART", "mart_csv": str(mart_csv)}
+
+    try:
+        import matplotlib  # noqa: F401
+        import sklearn  # noqa: F401
+        import statsmodels  # noqa: F401
+        import xgboost  # noqa: F401
+    except ImportError as exc:
+        return {"status": "SKIPPED_MISSING_ML_LIBS", "detail": str(exc)}
+
+    from jobs.forecasting.run_pipeline import run_pipeline
+
+    pred_df, metrics_df = run_pipeline(
+        start_from="mart",
+        raw_csv=raw_csv,
+        mart_csv=mart_csv,
+        out_dir=forecast_dir,
+    )
+    return {
+        "status": "SUCCESS",
+        "predictions_rows": len(pred_df),
+        "metrics_rows": len(metrics_df),
+        "out_dir": str(forecast_dir),
+    }
 
 
 with DAG(
@@ -111,5 +152,11 @@ with DAG(
         dag_run = context.get("dag_run")
         return run_export_marts(conf=(dag_run.conf or {}) if dag_run else {})
 
+    @task(task_id="run_forecasting", retries=0)
+    def run_forecasting_task(**context):
+        dag_run = context.get("dag_run")
+        return run_forecasting_models(conf=(dag_run.conf or {}) if dag_run else {})
+
     export_marts = export_marts_task()
-    run_bronze_ingestion >> run_silver_pipeline >> run_gold_pipeline >> export_marts
+    run_forecasting = run_forecasting_task()
+    run_bronze_ingestion >> run_silver_pipeline >> run_gold_pipeline >> export_marts >> run_forecasting

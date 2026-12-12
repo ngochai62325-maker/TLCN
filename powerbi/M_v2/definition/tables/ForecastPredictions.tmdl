@@ -1,0 +1,75 @@
+table ForecastPredictions
+	lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a1
+
+	column month_key
+		dataType: int64
+		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a2
+		summarizeBy: none
+		sourceColumn: month_key
+
+	column model_name
+		dataType: string
+		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a3
+		summarizeBy: none
+		sourceColumn: model_name
+
+	column split
+		dataType: string
+		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a4
+		summarizeBy: none
+		sourceColumn: split
+
+	column actual_usd_t
+		dataType: double
+		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a5
+		summarizeBy: none
+		sourceColumn: actual_usd_t
+
+	column predicted_usd_t
+		dataType: double
+		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a6
+		summarizeBy: none
+		sourceColumn: predicted_usd_t
+
+	column error_usd_t
+		dataType: double
+		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a7
+		summarizeBy: none
+		sourceColumn: error_usd_t
+
+	column abs_pct_error
+		dataType: double
+		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a8
+		summarizeBy: none
+		sourceColumn: abs_pct_error
+
+	column month_date
+		dataType: dateTime
+		formatString: yyyy-MM-dd
+		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a9
+		summarizeBy: none
+		sourceColumn: month_date
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column model_label_vi
+		dataType: string
+		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890aa
+		summarizeBy: none
+		sourceColumn: model_label_vi
+
+	partition ForecastPredictions = m
+		mode: import
+		source =
+				let
+				    Raw = Csv.Document(Web.Contents(ExportBaseUrl, [RelativePath="forecast/forecast_predictions.csv"]), [Delimiter=",", Columns=7, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),
+				    Checked = if Table.ColumnNames(Headers) = {"month_key", "model_name", "split", "actual_usd_t", "predicted_usd_t", "error_usd_t", "abs_pct_error"} then Headers else error "CSV schema mismatch",
+				    Missing = Table.ReplaceValue(Checked, "", null, Replacer.ReplaceValue, Table.ColumnNames(Checked)),
+				    Typed = Table.TransformColumnTypes(Missing, {{"month_key", Int64.Type}, {"model_name", type text}, {"split", type text}, {"actual_usd_t", type number}, {"predicted_usd_t", type number}, {"error_usd_t", type number}, {"abs_pct_error", type number}}, "en-US"),
+				    WithDate = Table.AddColumn(Typed, "month_date", each #date(Number.IntegerDivide([month_key], 100), Number.Mod([month_key], 100), 1), type date),
+				    WithModelVi = Table.AddColumn(WithDate, "model_label_vi", each if [model_name] = "naive" then "Naive (Baseline)" else if [model_name] = "sarima" then "SARIMA" else if [model_name] = "xgb_base" then "XGBoost Cơ bản" else if [model_name] = "xgb_competitor" then "XGBoost Đối thủ" else if [model_name] = "sarimax_exog" then "SARIMAX Ngoại sinh" else if [model_name] = "huber" then "Huber Regression" else [model_name], type text)
+				in
+				    WithModelVi
+
+	annotation PBI_ResultType = Table

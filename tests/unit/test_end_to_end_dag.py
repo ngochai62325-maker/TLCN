@@ -152,7 +152,7 @@ def test_bronze_and_silver_dags_nine_sources(monkeypatch):
 def test_end_to_end_dag_chain_and_export_marts(monkeypatch, tmp_path):
     mod = _load_dag("dag_end_to_end_pipeline.py", monkeypatch)
     dag = mod.dag
-    expected = ["run_bronze_ingestion", "run_silver_pipeline", "run_gold_pipeline", "export_marts"]
+    expected = ["run_bronze_ingestion", "run_silver_pipeline", "run_gold_pipeline", "export_marts", "run_forecasting"]
     assert list(dag.task_ids) == expected
     for prev, nxt in zip(expected, expected[1:]):
         assert nxt in dag.get_task(prev).downstream_task_ids
@@ -166,16 +166,53 @@ def test_end_to_end_dag_chain_and_export_marts(monkeypatch, tmp_path):
     mart_df = pd.DataFrame({"month_key": [202401], "split": ["test"], "y": [500.0]})
 
     monkeypatch.setattr(powerbi_mod, "export_bundle", lambda root, **kw: (Path(root) / "b1", {"published_batch": "b" * 64, "outputs": {"fact_overview.csv": {"rows": 9}}}))
+    monkeypatch.setattr(powerbi_mod, "verify_bundle", lambda folder, **kw: {"status": "COMPLETE"})
     monkeypatch.setattr(extract_gold_prices, "extract_all", lambda out_dir=None, **kw: raw_df.to_csv(Path(out_dir) / "gold_prices_monthly.csv", index=False) or {"rows": 204})
 
     import forecasting.mart as mart_mod
     monkeypatch.setattr(mart_mod, "build_mart", lambda raw: mart_df)
     monkeypatch.setattr(mart_mod, "check_dq19", lambda raw, mart: {"dq19_status": "PASS"})
 
-    res = mod.run_export_marts(conf={}, root=tmp_path)
+    res = mod.run_export_marts(conf={"verify_powerbi": False}, root=tmp_path)
     assert res["status"] == "SUCCESS"
     assert res["powerbi"]["rows"] == {"fact_overview.csv": 9}
     assert res["forecast_mart"]["dq19"]["dq19_status"] == "PASS"
+
+
+def test_run_forecasting_models_success_and_missing_ml_libs(monkeypatch, tmp_path):
+    mod = _load_dag("dag_end_to_end_pipeline.py", monkeypatch)
+    fc_dir = tmp_path / "exports" / "forecast"
+    fc_dir.mkdir(parents=True)
+    (fc_dir / "forecasting_mart.csv").write_text("month_key,y\n202301,440.0\n", encoding="utf-8")
+
+    import jobs.forecasting.run_pipeline as rp_mod
+
+    monkeypatch.setattr(
+        rp_mod,
+        "run_pipeline",
+        lambda **kw: (
+            pd.DataFrame({"month_key": [202301], "model_name": ["naive"]}),
+            pd.DataFrame({"model_name": ["naive"], "mape": [3.0]}),
+        ),
+    )
+    ok_res = mod.run_forecasting_models(conf={}, root=tmp_path)
+    assert ok_res["status"] == "SUCCESS"
+    assert ok_res["predictions_rows"] == 1
+    assert ok_res["metrics_rows"] == 1
+
+    import builtins
+
+    real_import = builtins.__import__
+
+    def _missing_xgb(name, *args, **kwargs):
+        if name == "xgboost":
+            raise ImportError("No module named 'xgboost'")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", _missing_xgb)
+    skip_res = mod.run_forecasting_models(conf={}, root=tmp_path)
+    assert skip_res["status"] == "SKIPPED_MISSING_ML_LIBS"
+    assert "xgboost" in skip_res["detail"]
 
 
 def test_gold_and_e2e_dags_import_on_windows_host_without_airflow():

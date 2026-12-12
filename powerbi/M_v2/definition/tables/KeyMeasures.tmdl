@@ -1029,6 +1029,41 @@ table KeyMeasures
 	measure 'V2 TM Ref Top1' = VAR topVal = MAXX(SUMMARIZE(Trade, Trade[partner_name_vi], "val", SUM(Trade[value_usd])), [val]) VAR pct = DIVIDE(topVal, SUM(Trade[value_usd])) RETURN "Chiếm " & FORMAT(pct, "0.0%") & " tổng kim ngạch"
 		lineageTag: 0fd4fe28-fcc8-5d4b-af87-ee6c6dd50917
 
+	measure 'V2 DB Mô hình tốt nhất' = VAR bestTbl = TOPN(1, SUMMARIZE(ForecastMetrics, ForecastMetrics[model_label_vi], "min_mape", MIN(ForecastMetrics[mape])), [min_mape], ASC) VAR bestName = MAXX(bestTbl, ForecastMetrics[model_label_vi]) RETURN IF(ISBLANK(bestName), "Không áp dụng", bestName)
+		lineageTag: f3c30003-6d7e-4f80-9b03-1234567890c1
+
+	measure 'V2 DB MAPE tốt nhất' = MIN(ForecastMetrics[mape])
+		formatString: 0.00"%"
+		lineageTag: f3c30003-6d7e-4f80-9b03-1234567890c2
+
+	measure 'V2 DB MAE tốt nhất' = MIN(ForecastMetrics[mae])
+		formatString: #,0.00 "USD/t"
+		lineageTag: f3c30003-6d7e-4f80-9b03-1234567890c3
+
+	measure 'V2 DB RMSE tốt nhất' = MIN(ForecastMetrics[rmse])
+		formatString: #,0.00 "USD/t"
+		lineageTag: f3c30003-6d7e-4f80-9b03-1234567890c4
+
+	measure 'V2 DB Giá thực tế (USD/t)' = AVERAGE(ForecastPredictions[actual_usd_t])
+		formatString: #,0.00
+		lineageTag: f3c30003-6d7e-4f80-9b03-1234567890c5
+
+	measure 'V2 DB Giá dự báo (USD/t)' = AVERAGE(ForecastPredictions[predicted_usd_t])
+		formatString: #,0.00
+		lineageTag: f3c30003-6d7e-4f80-9b03-1234567890c6
+
+	measure 'V2 DB MAPE TB (%)' = AVERAGE(ForecastMetrics[mape])
+		formatString: 0.00"%"
+		lineageTag: f3c30003-6d7e-4f80-9b03-1234567890c7
+
+	measure 'V2 DB MAE TB (USD/t)' = AVERAGE(ForecastMetrics[mae])
+		formatString: #,0.00
+		lineageTag: f3c30003-6d7e-4f80-9b03-1234567890c8
+
+	measure 'V2 DB RMSE TB (USD/t)' = AVERAGE(ForecastMetrics[rmse])
+		formatString: #,0.00
+		lineageTag: f3c30003-6d7e-4f80-9b03-1234567890c9
+
 	column _placeholder
 		dataType: string
 		isHidden

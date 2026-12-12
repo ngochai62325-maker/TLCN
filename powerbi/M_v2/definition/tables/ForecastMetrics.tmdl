@@ -1,0 +1,66 @@
+table ForecastMetrics
+	lineageTag: f2b20002-5c6d-4e7f-8a02-1234567890b1
+
+	column model_name
+		dataType: string
+		lineageTag: f2b20002-5c6d-4e7f-8a02-1234567890b2
+		summarizeBy: none
+		sourceColumn: model_name
+
+	column eval_period
+		dataType: string
+		lineageTag: f2b20002-5c6d-4e7f-8a02-1234567890b3
+		summarizeBy: none
+		sourceColumn: eval_period
+
+	column n_months
+		dataType: int64
+		lineageTag: f2b20002-5c6d-4e7f-8a02-1234567890b4
+		summarizeBy: none
+		sourceColumn: n_months
+
+	column mae
+		dataType: double
+		lineageTag: f2b20002-5c6d-4e7f-8a02-1234567890b5
+		summarizeBy: none
+		sourceColumn: mae
+
+	column rmse
+		dataType: double
+		lineageTag: f2b20002-5c6d-4e7f-8a02-1234567890b6
+		summarizeBy: none
+		sourceColumn: rmse
+
+	column mape
+		dataType: double
+		lineageTag: f2b20002-5c6d-4e7f-8a02-1234567890b7
+		summarizeBy: none
+		sourceColumn: mape
+
+	column model_label_vi
+		dataType: string
+		lineageTag: f2b20002-5c6d-4e7f-8a02-1234567890b8
+		summarizeBy: none
+		sourceColumn: model_label_vi
+
+	column eval_period_vi
+		dataType: string
+		lineageTag: f2b20002-5c6d-4e7f-8a02-1234567890b9
+		summarizeBy: none
+		sourceColumn: eval_period_vi
+
+	partition ForecastMetrics = m
+		mode: import
+		source =
+				let
+				    Raw = Csv.Document(Web.Contents(ExportBaseUrl, [RelativePath="forecast/forecast_metrics.csv"]), [Delimiter=",", Columns=6, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
+				    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),
+				    Checked = if Table.ColumnNames(Headers) = {"model_name", "eval_period", "n_months", "mae", "rmse", "mape"} then Headers else error "CSV schema mismatch",
+				    Missing = Table.ReplaceValue(Checked, "", null, Replacer.ReplaceValue, Table.ColumnNames(Checked)),
+				    Typed = Table.TransformColumnTypes(Missing, {{"model_name", type text}, {"eval_period", type text}, {"n_months", Int64.Type}, {"mae", type number}, {"rmse", type number}, {"mape", type number}}, "en-US"),
+				    WithModelVi = Table.AddColumn(Typed, "model_label_vi", each if [model_name] = "naive" then "Naive (Baseline)" else if [model_name] = "sarima" then "SARIMA" else if [model_name] = "xgb_base" then "XGBoost Cơ bản" else if [model_name] = "xgb_competitor" then "XGBoost Đối thủ" else if [model_name] = "sarimax_exog" then "SARIMAX Ngoại sinh" else if [model_name] = "huber" then "Huber Regression" else [model_name], type text),
+				    WithPeriodVi = Table.AddColumn(WithModelVi, "eval_period_vi", each if [eval_period] = "2023-2025" then "Toàn giai đoạn (2023–2025)" else if [eval_period] = "2023" then "Năm 2023 (Biến động mạnh)" else if [eval_period] = "2024-2025" then "Giai đoạn 2024–2025" else [eval_period], type text)
+				in
+				    WithPeriodVi
+
+	annotation PBI_ResultType = Table
