@@ -5,6 +5,7 @@ model Model
 	sourceQueryCulture: en-US
 	maxParallelismPerRefresh: 1
 	dataAccessOptions
+		fastCombine
 		legacyRedirects
 		returnErrorValuesAsNull
 
@@ -27,9 +28,9 @@ ref table Trade
 ref table USDAPrice
 ref table VNQuote
 ref table WB
+ref table KeyMeasures
 ref table ForecastPredictions
 ref table ForecastMetrics
-ref table KeyMeasures
 
 ref cultureInfo vi-VN
 

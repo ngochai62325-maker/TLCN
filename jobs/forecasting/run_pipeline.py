@@ -1,4 +1,4 @@
-"""CLI điều phối tuần tự toàn bộ pipeline dự báo giá gạo 6 mô hình."""
+"""CLI điều phối tuần tự toàn bộ pipeline dự báo giá gạo 5 mô hình."""
 import argparse
 from pathlib import Path
 import sys
@@ -57,7 +57,6 @@ def run_pipeline(
     ])
     run_challenger_models.main([
         "--mart-csv", str(active_mart), "--output-dir", str(models_dir),
-        "--n-splits", str(n_splits), "--n-perm-repeats", str(n_perm_repeats),
     ])
 
     pred_df, metrics_df = summarize_forecasts.run_summary(

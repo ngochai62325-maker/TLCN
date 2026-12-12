@@ -75,7 +75,7 @@ Người dùng cuối **không cần gõ lệnh**, không cần tìm thư mục 
   $bundle = (Get-ChildItem .\exports\powerbi -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
   python -m jobs.analytics.export_powerbi --verify "$bundle"
   ```
-- Chạy lại pipeline dự báo thủ công (6 mô hình **Naive → SARIMA → SARIMAX → Huber → XGBoost → tổng hợp & kiểm tra chéo DQ19**):
+- Chạy lại pipeline dự báo thủ công (5 mô hình **Naive → SARIMA → SARIMAX → XGBoost → tổng hợp & kiểm tra chéo DQ19**):
   ```powershell
   python -m jobs.forecasting.run_pipeline --from mart
   ```

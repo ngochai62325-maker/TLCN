@@ -188,6 +188,32 @@
             "width": 234
           },
           "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 3085.8210545244706,
+            "y": 312.218435309309
+          },
+          "nodeIndex": "ForecastMetrics",
+          "nodeLineageTag": "f2b20002-5c6d-4e7f-8a02-1234567890b1",
+          "size": {
+            "height": 272,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 3369.8210545244706,
+            "y": 300.218435309309
+          },
+          "nodeIndex": "ForecastPredictions",
+          "nodeLineageTag": "f1a10001-4b5c-4d6e-9f01-1234567890a1",
+          "size": {
+            "height": 296,
+            "width": 234
+          },
+          "zIndex": 0
         }
       ],
       "name": "All tables",

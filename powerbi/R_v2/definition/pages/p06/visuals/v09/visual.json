@@ -32,40 +32,8 @@
             }
           ]
         },
-        "Series": {
-          "projections": [
-            {
-              "field": {
-                "Column": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "ForecastPredictions"
-                    }
-                  },
-                  "Property": "model_label_vi"
-                }
-              },
-              "queryRef": "ForecastPredictions.model_label_vi",
-              "displayName": "Mô hình"
-            }
-          ]
-        },
         "Y": {
           "projections": [
-            {
-              "field": {
-                "Measure": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "KeyMeasures"
-                    }
-                  },
-                  "Property": "V2 DB Giá dự báo (USD/t)"
-                }
-              },
-              "queryRef": "KeyMeasures.V2 DB Giá dự báo (USD/t)",
-              "displayName": "Giá dự báo (USD/t)"
-            },
             {
               "field": {
                 "Measure": {
@@ -78,7 +46,77 @@
                 }
               },
               "queryRef": "KeyMeasures.V2 DB Giá thực tế (USD/t)",
-              "displayName": "Giá thực tế (USD/t)"
+              "displayName": "Giá thực tế"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "KeyMeasures"
+                    }
+                  },
+                  "Property": "V2 DB Dự báo - XGBoost Đối thủ"
+                }
+              },
+              "queryRef": "KeyMeasures.V2 DB Dự báo - XGBoost Đối thủ",
+              "displayName": "XGBoost Đối thủ"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "KeyMeasures"
+                    }
+                  },
+                  "Property": "V2 DB Dự báo - SARIMAX Ngoại sinh"
+                }
+              },
+              "queryRef": "KeyMeasures.V2 DB Dự báo - SARIMAX Ngoại sinh",
+              "displayName": "SARIMAX Ngoại sinh"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "KeyMeasures"
+                    }
+                  },
+                  "Property": "V2 DB Dự báo - Naive"
+                }
+              },
+              "queryRef": "KeyMeasures.V2 DB Dự báo - Naive",
+              "displayName": "Naive (Baseline)"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "KeyMeasures"
+                    }
+                  },
+                  "Property": "V2 DB Dự báo - SARIMA"
+                }
+              },
+              "queryRef": "KeyMeasures.V2 DB Dự báo - SARIMA",
+              "displayName": "SARIMA"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "KeyMeasures"
+                    }
+                  },
+                  "Property": "V2 DB Dự báo - XGBoost Cơ bản"
+                }
+              },
+              "queryRef": "KeyMeasures.V2 DB Dự báo - XGBoost Cơ bản",
+              "displayName": "XGBoost Cơ bản"
             }
           ]
         }
@@ -128,6 +166,26 @@
                 }
               }
             }
+          }
+        }
+      ],
+      "dataPoint": [
+        {
+          "properties": {
+            "fill": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#0F172A'"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "KeyMeasures.V2 DB Giá thực tế (USD/t)"
           }
         }
       ]

@@ -14,6 +14,9 @@ import traceback
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT_DIR / "src"))
+for _p in [*glob.glob("/opt/spark/python/lib/py4j-*.zip"), "/opt/spark/python", str(ROOT_DIR)]:
+    if _p not in sys.path and os.path.exists(_p):
+        sys.path.insert(0, _p)
 
 from gold.pipeline import code_fingerprint
 from gold.views import SEMANTIC_VERSION
@@ -62,8 +65,9 @@ def _get_warm_spark(ansi=False):
         if p not in sys.path and os.path.exists(p):
             sys.path.insert(0, p)
     os.environ.setdefault("SPARK_HOME", "/opt/spark")
+    driver_mem = os.getenv("SPARK_DRIVER_MEMORY", "1536m")
     os.environ["PYSPARK_SUBMIT_ARGS"] = (
-        "--master local[2] --driver-memory 2g --conf spark.ui.enabled=false "
+        f"--master local[2] --driver-memory {driver_mem} --conf spark.ui.enabled=false "
         "--conf spark.sql.execution.arrow.pyspark.enabled=true "
         "--conf spark.sql.shuffle.partitions=4 --conf spark.sql.defaultCatalog=spark_catalog pyspark-shell"
     )
@@ -163,7 +167,7 @@ class SparkApiHandler(BaseHTTPRequestHandler):
                 try:
                     from gold.pipeline import execute, runtime_resources, success_context
                     from gold.views import require_semantic_definitions
-                    runtime_resources()
+                    runtime_resources(min_available_mib=1024 if _WARM_SPARK is None else 256)
                     success_context(request.get("silver_run_id"))
                     require_semantic_definitions()
                     spark = _get_warm_spark(ansi=True)

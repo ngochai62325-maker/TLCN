@@ -15,8 +15,6 @@ from forecasting.challenger_models import (
     DEFAULT_SELECTED_MODELS,
     SARIMAX_EXOG_FEATURES,
     fit_and_rollout_sarimax_exog,
-    make_challenger_estimator,
-    tune_challenger_timeseries,
 )
 from forecasting.mart import TRAIN_END, check_dq19, load_series_from_mart, warmup_target
 from forecasting.metrics import evaluate_predictions, validate_model_predictions
@@ -173,10 +171,9 @@ def audit_xgboost_logic(mart_df: pd.DataFrame, tuning_json: str | Path, xgb_pred
 
 
 def audit_challenger_logic(mart_df: pd.DataFrame, tuning_json: str | Path, challenger_pred_csv: str | Path, n_splits: int = 5) -> dict:
-    """Kiểm định chống rò rỉ cho SARIMAX-Exog và Huber."""
+    """Kiểm định chống rò rỉ cho SARIMAX-Exog."""
     train_df, test_df = split_and_verify_mart(mart_df)
     assert int(train_df["month_key"].max()) <= TRAIN_END and int(test_df["month_key"].min()) > TRAIN_END
-    assert not any("test" in p.lower() for p in inspect.signature(tune_challenger_timeseries).parameters)
     assert "refit=False" in inspect.getsource(fit_and_rollout_sarimax_exog)
 
     tuning_data = json.loads(Path(tuning_json).read_text(encoding="utf-8"))
@@ -213,11 +210,7 @@ def audit_challenger_logic(mart_df: pd.DataFrame, tuning_json: str | Path, chall
                 "saved_vs_local_max_diff": round(float(np.max(np.abs(saved_prices - orig["predictions"]))), 6),
             }
         else:
-            mdl = make_challenger_estimator(name, info["best_params"], random_state=RANDOM_STATE)
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                mdl.fit(train_df[cols], train_df["target_delta"])
-            reports[name] = _check_tabular_counterfactual(mdl, test_df, cols, saved_df, name, train_max)
+            raise ValueError(f"Unknown challenger model: {name}")
 
     return {"status": "PASS", "n_splits": n_splits, "models": reports}
 
@@ -253,7 +246,7 @@ def audit_contracts_and_merge(mart_df: pd.DataFrame, export_dir: str | Path) -> 
 
 
 def run_dq19_cross_audit(raw_csv: str | Path, mart_csv: str | Path, export_dir: str | Path, strict_warnings: bool = False, n_splits: int = 5) -> dict:
-    """Chạy kiểm toán chéo toàn bộ pipeline dự báo từ mart -> 6 mô hình -> bảng tổng hợp."""
+    """Chạy kiểm toán chéo toàn bộ pipeline dự báo từ mart -> 5 mô hình -> bảng tổng hợp."""
     export_path, models_dir = Path(export_dir), Path(export_dir) / "models"
     raw_df, mart_df = pd.read_csv(raw_csv), pd.read_csv(mart_csv)
     report = {

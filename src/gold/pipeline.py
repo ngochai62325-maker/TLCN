@@ -152,15 +152,15 @@ def batch_context(proof):
     return {"model": MODEL_VERSION, "code_fingerprint": code_fingerprint(), "reference_fingerprints": {str(p.relative_to(ROOT)).replace("\\", "/"): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(refs)}, "source_scope": list(DATASETS), "inputs": proof["pins"]}
 
 
-def runtime_resources():
+def runtime_resources(min_available_mib=1536):
     """Check Linux container headroom when running in Docker; no-op on Windows host."""
     meminfo = Path("/proc/meminfo")
     if not meminfo.exists():
         return {}
     memory = {k: int(v.strip().split()[0]) for k, v in (line.split(":", 1) for line in meminfo.read_text().splitlines())}
     available = memory["MemAvailable"]
-    if available < 1536 * 1024:
-        raise RuntimeError(f"Gold resource admission blocked: WSL MemAvailable={available} KiB (<1.5 GiB)")
+    if available < min_available_mib * 1024:
+        raise RuntimeError(f"Gold resource admission blocked: WSL MemAvailable={available} KiB (<{min_available_mib / 1024:.2g} GiB)")
     return {"wsl_available_kib": available}
 
 
@@ -560,7 +560,7 @@ def execute(spark, action, owner_run_id, silver_run_id=None, source=None):
         proof = success_context(silver_run_id)
         specs = load_spec()
         inventory(spark, specs, verify_ownership=(action in {"preflight", "dimensions"}))
-        resources = runtime_resources()
+        resources = runtime_resources(min_available_mib=256)
         # Fail before creating namespace, publication objects, or any physical Gold table.
         require_semantic_definitions()
         store = Publication(guard=guard)

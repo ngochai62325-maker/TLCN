@@ -68,8 +68,9 @@ table ForecastPredictions
 				    Missing = Table.ReplaceValue(Checked, "", null, Replacer.ReplaceValue, Table.ColumnNames(Checked)),
 				    Typed = Table.TransformColumnTypes(Missing, {{"month_key", Int64.Type}, {"model_name", type text}, {"split", type text}, {"actual_usd_t", type number}, {"predicted_usd_t", type number}, {"error_usd_t", type number}, {"abs_pct_error", type number}}, "en-US"),
 				    WithDate = Table.AddColumn(Typed, "month_date", each #date(Number.IntegerDivide([month_key], 100), Number.Mod([month_key], 100), 1), type date),
-				    WithModelVi = Table.AddColumn(WithDate, "model_label_vi", each if [model_name] = "naive" then "Naive (Baseline)" else if [model_name] = "sarima" then "SARIMA" else if [model_name] = "xgb_base" then "XGBoost Cơ bản" else if [model_name] = "xgb_competitor" then "XGBoost Đối thủ" else if [model_name] = "sarimax_exog" then "SARIMAX Ngoại sinh" else if [model_name] = "huber" then "Huber Regression" else [model_name], type text)
+				    WithModelVi = Table.AddColumn(WithDate, "model_label_vi", each if [model_name] = "naive" then "Naive (Baseline)" else if [model_name] = "sarima" then "SARIMA" else if [model_name] = "xgb_base" then "XGBoost Cơ bản" else if [model_name] = "xgb_competitor" then "XGBoost Đối thủ" else if [model_name] = "sarimax_exog" then "SARIMAX Ngoại sinh" else [model_name], type text)
 				in
 				    WithModelVi
 
 	annotation PBI_ResultType = Table
+

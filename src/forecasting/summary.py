@@ -1,4 +1,4 @@
-"""Tổng hợp dự báo 6 mô hình, cập nhật bảng kết quả và vẽ biểu đồ so sánh."""
+"""Tổng hợp dự báo 5 mô hình, cập nhật bảng kết quả và vẽ biểu đồ so sánh."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -11,7 +11,7 @@ import pandas as pd
 from forecasting.metrics import PREDICTION_COLUMNS, build_prediction_frame, validate_model_predictions
 
 MODEL_FILES = ["naive_predictions.csv", "sarima_predictions.csv", "xgb_predictions.csv", "challenger_predictions.csv"]
-ALL_MODELS = ["naive", "sarima", "xgb_base", "xgb_competitor", "sarimax_exog", "huber"]
+ALL_MODELS = ["naive", "sarima", "xgb_base", "xgb_competitor", "sarimax_exog"]
 SARIMA_MODEL_NAMES = ("sarima", "sarima_rolling_1step", "sarima_static")
 
 MODEL_STYLES = {
@@ -20,7 +20,6 @@ MODEL_STYLES = {
     "xgb_base": {"label": "XGBoost A (Base)", "color": "#e76f51", "ls": "-."},
     "xgb_competitor": {"label": "XGBoost B (Competitor)", "color": "#2563eb", "ls": "-"},
     "sarimax_exog": {"label": "SARIMAX-Exog", "color": "#7c3aed", "ls": "-"},
-    "huber": {"label": "Huber Linear", "color": "#d97706", "ls": ":"},
 }
 
 SHOCK_SPAN = (pd.Timestamp("2023-07-01"), pd.Timestamp("2024-08-31"))

@@ -1064,6 +1064,26 @@ table KeyMeasures
 		formatString: #,0.00
 		lineageTag: f3c30003-6d7e-4f80-9b03-1234567890c9
 
+	measure 'V2 DB Dự báo - Naive' = CALCULATE(AVERAGE(ForecastPredictions[predicted_usd_t]), KEEPFILTERS(ForecastPredictions[model_name] = "naive"))
+		formatString: #,0.00
+		lineageTag: f3c30003-6d7e-4f80-9b03-1234567890d1
+
+	measure 'V2 DB Dự báo - SARIMA' = CALCULATE(AVERAGE(ForecastPredictions[predicted_usd_t]), KEEPFILTERS(ForecastPredictions[model_name] = "sarima"))
+		formatString: #,0.00
+		lineageTag: f3c30003-6d7e-4f80-9b03-1234567890d2
+
+	measure 'V2 DB Dự báo - SARIMAX Ngoại sinh' = CALCULATE(AVERAGE(ForecastPredictions[predicted_usd_t]), KEEPFILTERS(ForecastPredictions[model_name] = "sarimax_exog"))
+		formatString: #,0.00
+		lineageTag: f3c30003-6d7e-4f80-9b03-1234567890d3
+
+	measure 'V2 DB Dự báo - XGBoost Cơ bản' = CALCULATE(AVERAGE(ForecastPredictions[predicted_usd_t]), KEEPFILTERS(ForecastPredictions[model_name] = "xgb_base"))
+		formatString: #,0.00
+		lineageTag: f3c30003-6d7e-4f80-9b03-1234567890d5
+
+	measure 'V2 DB Dự báo - XGBoost Đối thủ' = CALCULATE(AVERAGE(ForecastPredictions[predicted_usd_t]), KEEPFILTERS(ForecastPredictions[model_name] = "xgb_competitor"))
+		formatString: #,0.00
+		lineageTag: f3c30003-6d7e-4f80-9b03-1234567890d6
+
 	column _placeholder
 		dataType: string
 		isHidden

@@ -126,7 +126,7 @@
               {
                 "textRuns": [
                   {
-                    "value": "06 · Dự báo Giá Gạo Việt Nam 5% Tấm (2023–2025)",
+                    "value": "06 · Dự báo Giá Gạo Việt Nam 5% Tấm",
                     "textStyle": {
                       "fontFamily": "Segoe UI Semibold",
                       "fontSize": "14pt",
@@ -139,7 +139,7 @@
               {
                 "textRuns": [
                   {
-                    "value": "So sánh giá thực tế và kết quả dự báo của 6 mô hình (Naive, SARIMA, SARIMAX, Huber, XGBoost) theo từng giai đoạn đánh giá.",
+                    "value": "So sánh giá thực tế và kết quả dự báo của 5 mô hình (Naive, SARIMA, SARIMAX, XGBoost) theo từng giai đoạn đánh giá.",
                     "textStyle": {
                       "fontFamily": "Segoe UI",
                       "fontSize": "8.5pt",

@@ -1,4 +1,4 @@
-"""CLI huấn luyện 2 mô hình đối chứng (sarimax_exog và huber)."""
+"""CLI huấn luyện mô hình đối chứng (sarimax_exog)."""
 import argparse
 import json
 from pathlib import Path
@@ -16,9 +16,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mart-csv", type=Path, default=MART_CSV)
     parser.add_argument("--output-dir", type=Path, default=OUT_DIR)
-    parser.add_argument("--models", nargs="+", default=["sarimax_exog", "huber"])
-    parser.add_argument("--n-splits", type=int, default=5)
-    parser.add_argument("--n-perm-repeats", type=int, default=30)
+    parser.add_argument("--models", nargs="+", default=["sarimax_exog"])
     args = parser.parse_args(argv)
 
     import pandas as pd
@@ -28,7 +26,7 @@ def main(argv=None):
     mart_df = pd.read_csv(args.mart_csv)
     selected = tuple(args.models)
     pred_df, metrics_df, fi_df, tuning_summary = run_challenger_pipeline(
-        mart_df, selected_models=selected, n_splits=args.n_splits, n_perm_repeats=args.n_perm_repeats,
+        mart_df, selected_models=selected,
     )
     val_report = validate_model_predictions(pred_df, mart_df, expected_models=selected)
 

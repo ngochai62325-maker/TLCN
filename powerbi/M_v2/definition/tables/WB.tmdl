@@ -98,5 +98,5 @@ table WB
 				in
 				    With_series_name_vi
 
-	annotation PBI_ResultType = Table
+	annotation PBI_ResultType = Exception
 

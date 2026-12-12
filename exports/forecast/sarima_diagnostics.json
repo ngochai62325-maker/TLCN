@@ -32,7 +32,7 @@
       "kpss_pvalue": 0.098,
       "kpss_is_stationary": true,
       "is_stationary": true,
-      "conclusion": "Chuỗi DỪNG (ADF bác bỏ nghiệm đơn vị p < 0.05 và KPSS không bác bỏ tính dừng p >= 0.05)."
+      "conclusion": "Chuỗi DỪNG (ADF p < 0.05 và KPSS p >= 0.05)."
     },
     "log_level": {
       "n_obs": 153,
@@ -43,7 +43,7 @@
       "kpss_pvalue": 0.1,
       "kpss_is_stationary": true,
       "is_stationary": true,
-      "conclusion": "Chuỗi DỪNG (ADF bác bỏ nghiệm đơn vị p < 0.05 và KPSS không bác bỏ tính dừng p >= 0.05)."
+      "conclusion": "Chuỗi DỪNG (ADF p < 0.05 và KPSS p >= 0.05)."
     },
     "log_diff_1": {
       "n_obs": 153,
@@ -54,7 +54,7 @@
       "kpss_pvalue": 0.1,
       "kpss_is_stationary": true,
       "is_stationary": true,
-      "conclusion": "Chuỗi DỪNG (ADF bác bỏ nghiệm đơn vị p < 0.05 và KPSS không bác bỏ tính dừng p >= 0.05)."
+      "conclusion": "Chuỗi DỪNG (ADF p < 0.05 và KPSS p >= 0.05)."
     }
   },
   "rolling_1step_metrics": {

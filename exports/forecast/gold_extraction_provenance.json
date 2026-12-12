@@ -1,8 +1,8 @@
 {
-  "trino_url": "http://localhost:18080",
-  "gold_batch": "bc31b3261e918f094e37bb711c1b7135c9eed98ea3d4ab4d8b7b3e019a75a55e",
+  "trino_url": "http://trino:8080",
+  "gold_batch": "a08f1b787a0c7e5019e35591cdce111962e5cf32846ca90ebf8911fc3b97fd9c",
   "snapshots": {
-    "fact_price_monthly": "4783131417795003331",
+    "fact_price_monthly": "7448962433113425919",
     "fact_usda_price_reference": "4236247428015842257"
   },
   "rows": 204,

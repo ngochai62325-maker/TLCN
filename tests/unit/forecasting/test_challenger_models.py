@@ -51,15 +51,14 @@ def test_sarimax_exog_zero_drift_and_no_future_leak():
 
 def test_run_challenger_pipeline_end_to_end_and_reproducible():
     mart = _make_synthetic_mart()
-    grids = {"huber": {"model__alpha": [1.0, 10.0], "model__epsilon": [1.35]}}
     pred1, metrics1, fi1, summary1 = ch_mod.run_challenger_pipeline(
-        mart, selected_models=("sarimax_exog", "huber"), param_grids=grids, n_splits=3, n_perm_repeats=5,
+        mart, selected_models=("sarimax_exog",),
     )
     pred2, _, _, _ = ch_mod.run_challenger_pipeline(
-        mart, selected_models=("sarimax_exog", "huber"), param_grids=grids, n_splits=3, n_perm_repeats=5,
+        mart, selected_models=("sarimax_exog",),
     )
-    report = validate_model_predictions(pred1, mart, expected_models=("sarimax_exog", "huber"), expected_months=EXPECTED_MONTHS)
-    assert report["status"] == "PASS" and report["n_rows"] == 72
+    report = validate_model_predictions(pred1, mart, expected_models=("sarimax_exog",), expected_months=EXPECTED_MONTHS)
+    assert report["status"] == "PASS" and report["n_rows"] == 36
     assert np.allclose(pred1["predicted_usd_t"], pred2["predicted_usd_t"], atol=1e-12, rtol=0)
-    assert len(metrics1) == 6 and set(fi1["model_name"].unique()) == {"sarimax_exog", "huber"}
-    assert set(summary1.keys()) == {"sarimax_exog", "huber"}
+    assert len(metrics1) == 3 and set(fi1["model_name"].unique()) == {"sarimax_exog"}
+    assert set(summary1.keys()) == {"sarimax_exog"}

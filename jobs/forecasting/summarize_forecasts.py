@@ -1,4 +1,4 @@
-"""CLI tổng hợp dự báo 6 mô hình, xuất bảng kết quả và vẽ biểu đồ so sánh."""
+"""CLI tổng hợp dự báo 5 mô hình, xuất bảng kết quả và vẽ biểu đồ so sánh."""
 import argparse
 from pathlib import Path
 import sys

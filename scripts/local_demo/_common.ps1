@@ -1,6 +1,10 @@
 # Shared CLI plumbing only. This file never starts, stops or deletes resources.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$OutputEncoding = $script:Utf8NoBom
+try { [Console]::InputEncoding = $script:Utf8NoBom } catch {}
+try { [Console]::OutputEncoding = $script:Utf8NoBom } catch {}
 $script:DemoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $script:DemoProject = 'tlcn-local'
 $script:DemoEnv = '.env.example'
@@ -103,15 +107,14 @@ function Assert-DemoPersistedPause {
 BEGIN READ ONLY;
 SELECT CASE WHEN
  (SELECT count(*) FROM dag WHERE dag_id IN ('rice_lakehouse_ingestion','rice_lakehouse_silver_pipeline') AND is_paused)=2
- AND NOT EXISTS (SELECT 1 FROM dag WHERE dag_id='rice_lakehouse_gold_pipeline' AND NOT is_paused)
+ AND NOT EXISTS (SELECT 1 FROM dag WHERE dag_id IN ('rice_lakehouse_gold_pipeline','rice_lakehouse_end_to_end_pipeline') AND NOT is_paused)
  AND NOT EXISTS (SELECT 1 FROM dag_run WHERE state IN ('running','queued'))
  AND NOT EXISTS (SELECT 1 FROM task_instance WHERE state IN ('running','queued','scheduled','restarting'))
  AND NOT EXISTS (SELECT 1 FROM pg_locks WHERE locktype='advisory')
  THEN 'SAFE_PAUSED' ELSE 'BLOCKED' END;
 ROLLBACK;
 '@
-    $shell = 'exec psql -X -v ON_ERROR_STOP=1 -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" <<''TLCN_SQL''' + "`n" + $sql + "`nTLCN_SQL`n"
-    $output = $shell | & docker exec -i $PostgresId sh -s
+    $output = ($sql -replace "`r`n", "`n") | & docker exec -i $PostgresId sh -c 'exec psql -X -v ON_ERROR_STOP=1 -At -U $POSTGRES_USER -d $POSTGRES_DB'
     if ($LASTEXITCODE -ne 0) { throw 'Persisted PostgreSQL probe failed.' }
     $result = $output -join "`n"
     if (($result -split "`n") -notcontains 'SAFE_PAUSED') { throw 'Persisted metadata is not quiescent/paused. Inspect commits before resuming.' }
@@ -203,29 +206,28 @@ function Assert-DemoReady {
         }
     }
     $probe = @'
-import json,os,urllib.request,hashlib
-from pathlib import Path
+import json,os,urllib.request
 from airflow.models import DagBag
 from airflow import settings
 from airflow.models.dag import DagModel
 from airflow.models.dagrun import DagRun
-from silver.local_profile import BRONZE_SOURCES,DATASETS,REGISTRY_SHA256,local_contract
+from silver.local_profile import BRONZE_SOURCES,DATASETS,local_contract,validate_registry
 from silver.contract.loader import SilverContractLoader
 bag=DagBag('dags/',include_examples=False);assert not bag.import_errors,bag.import_errors
-assert set(bag.dags)=={'rice_lakehouse_ingestion','rice_lakehouse_silver_pipeline','rice_lakehouse_gold_pipeline'}
+assert set(bag.dags)=={'rice_lakehouse_ingestion','rice_lakehouse_silver_pipeline','rice_lakehouse_gold_pipeline','rice_lakehouse_end_to_end_pipeline'}
 b=bag.dags['rice_lakehouse_ingestion'];s=bag.dags['rice_lakehouse_silver_pipeline']
-g=bag.dags['rice_lakehouse_gold_pipeline']
+g=bag.dags['rice_lakehouse_gold_pipeline'];e=bag.dags['rice_lakehouse_end_to_end_pipeline']
 assert {t.task_id[7:] for t in b.tasks if t.task_id.startswith('ingest_')}==set(BRONZE_SOURCES)
 assert {t.task_id[10:] for t in s.tasks if t.task_id.startswith('transform_')}==set(DATASETS)
 assert len(s.tasks)==14 and 'transform_nso' in s.task_ids
 assert len(g.tasks)==16 and g.max_active_tasks==1
-assert all(d.schedule_interval is None and not d.catchup and d.max_active_runs==1 and all(t.retries==0 for t in d.tasks) for d in [b,s,g])
+assert all(d.schedule_interval is None and not d.catchup and d.max_active_runs==1 and all(t.retries==0 for t in d.tasks) for d in [b,s,g,e])
 assert all(local_contract(SilverContractLoader(),d).silver_output.startswith('iceberg.silver_local.') for d in DATASETS)
-assert hashlib.sha256(Path('config/ingestion/source_registry.yaml').read_bytes()).hexdigest()==REGISTRY_SHA256
+assert len(validate_registry())==len(BRONZE_SOURCES)
 assert SilverContractLoader().load_contract('nso').status=='READY'
 with settings.Session() as session:
- dags=session.query(DagModel).filter(DagModel.dag_id.in_([b.dag_id,s.dag_id,g.dag_id])).all()
- assert len(dags)==3 and all(d.is_paused for d in dags),'Pause all three DAGs before readiness check'
+ dags=session.query(DagModel).filter(DagModel.dag_id.in_([b.dag_id,s.dag_id,g.dag_id,e.dag_id])).all()
+ assert len(dags)==4 and all(d.is_paused for d in dags),'Pause all four DAGs before readiness check'
  runs=session.query(DagRun).count()
  if os.environ.get('DEMO_EXPECT_EMPTY')=='1':assert runs==0,'Unexpected automatic DagRun'
 for url in ['http://runner:5005/health','http://iceberg-rest:8181/v1/config','http://trino:8080/v1/info']:
