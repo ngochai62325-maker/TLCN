@@ -85,7 +85,7 @@ table PSD
 				    Manifest = Json.Document(Web.Contents(ExportBaseUrl, [RelativePath="export_manifest.json"])),
 				    Entry = Record.Field(Manifest[outputs], "usda_psd.csv"),
 				    Accepted = if Manifest[status] = "COMPLETE" and Manifest[format_version] = "powerbi-csv-2" and Table.RowCount(Typed) = Entry[rows] then Typed else error "Verify the immutable mart bundle before refresh",
-				    With_attribute_vi = Table.AddColumn(Accepted, "attribute_vi", each if [attribute] = "Production" then "Sản xuất" else if [attribute] = "Domestic Consumption" then "Tiêu dùng nội địa" else if [attribute] = "Exports" then "Xuất khẩu" else if [attribute] = "Ending Stocks" then "Tồn kho cuối kỳ" else [attribute], type text)
+				    With_attribute_vi = Table.AddColumn(Accepted, "attribute_vi", each if [attribute] = "Production" then "Sản xuất" else if [attribute] = "Domestic Consumption" then "Tiêu dùng nội địa" else if [attribute] = "Exports" then "Xuất khẩu" else if [attribute] = "Imports" then "Nhập khẩu" else if [attribute] = "Ending Stocks" then "Tồn kho cuối kỳ" else [attribute], type text)
 				in
 				    With_attribute_vi
 

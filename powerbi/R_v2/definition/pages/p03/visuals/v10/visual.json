@@ -298,7 +298,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Cán cân Sản xuất - Tiêu dùng nội địa – Xuất khẩu theo niên vụ (USDA PSD 2015–2025)'"
+                  "Value": "'Cán cân Xuất khẩu và Nhập khẩu gạo theo niên vụ (USDA PSD 2015–2025)'"
                 }
               }
             }
@@ -352,21 +352,14 @@
                     [
                       {
                         "Literal": {
-                          "Value": "'Production'"
-                        }
-                      }
-                    ],
-                    [
-                      {
-                        "Literal": {
-                          "Value": "'Domestic Consumption'"
-                        }
-                      }
-                    ],
-                    [
-                      {
-                        "Literal": {
                           "Value": "'Exports'"
+                        }
+                      }
+                    ],
+                    [
+                      {
+                        "Literal": {
+                          "Value": "'Imports'"
                         }
                       }
                     ]
