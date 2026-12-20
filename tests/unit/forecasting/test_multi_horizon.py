@@ -103,3 +103,29 @@ def test_multi_horizon_pipeline_dq19_and_future_intervals(tmp_path):
     assert (tmp_path / "fig_mh1_error_by_horizon.png").is_file()
     assert (tmp_path / "fig_mh2_actual_vs_pred_h3_h6.png").is_file()
     assert (tmp_path / "fig_mh3_future_forecast_2026_h1_h6.png").is_file()
+
+    # Recursive multi-horizon & Direct-vs-Recursive comparison checks
+    rec_pred_df = res["recursive_predictions_df"]
+    rec_fut_df = res["recursive_future_df"]
+    comp_df = res["comparison_df"]
+
+    assert audit["recursive_checks"]["h1_direct_vs_recursive_max_diff"] <= 1e-5
+    assert audit["recursive_checks"]["sarimax_exog_max_param_drift"] == 0.0
+    for h_key in ("h1", "h3", "h6"):
+        rcf = audit["recursive_checks"]["counterfactual_checks"][h_key]
+        assert rcf["xgb_competitor_diff_before"] == 0.0 and rcf["xgb_competitor_diff_after"] > 0.0
+        assert rcf["sarimax_exog_diff_before"] == 0.0 and rcf["sarimax_exog_diff_after"] > 0.0
+
+    for m in ("naive", "sarima"):
+        d_m = pred_df[pred_df["model_name"] == m].sort_values(["horizon", "month_key"])
+        r_m = rec_pred_df[rec_pred_df["model_name"] == m].sort_values(["horizon", "month_key"])
+        assert np.allclose(d_m["predicted_usd_t"], r_m["predicted_usd_t"], atol=1e-8)
+
+    assert len(rec_fut_df) == 3 * len(ALL_MODELS)
+    assert np.isfinite(rec_fut_df["predicted_usd_t"]).all() and (rec_fut_df["predicted_usd_t"] > 0).all()
+    assert (rec_fut_df["lower_95"] <= rec_fut_df["predicted_usd_t"]).all()
+    assert (rec_fut_df["predicted_usd_t"] <= rec_fut_df["upper_95"]).all()
+    assert {"horizon", "model_name", "eval_period", "direct_mae", "recursive_mae", "delta_mae_rec_minus_dir", "winner"}.issubset(comp_df.columns)
+    assert set(comp_df["winner"].unique()).issubset({"direct", "recursive", "tie"})
+    assert (tmp_path / "fig_mh4_direct_vs_recursive_error.png").is_file()
+    assert (tmp_path / "fig_mh5_direct_vs_recursive_h6_and_2026.png").is_file()

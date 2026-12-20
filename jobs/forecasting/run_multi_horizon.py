@@ -47,6 +47,10 @@ def main(argv: list[str] | None = None) -> int:
     res["predictions_df"].to_csv(out_dir / "multi_horizon_predictions.csv", index=False)
     res["metrics_df"].to_csv(out_dir / "multi_horizon_metrics.csv", index=False)
     res["future_df"].to_csv(out_dir / "future_forecast_2026_h1_h6.csv", index=False)
+    res["recursive_predictions_df"].to_csv(out_dir / "multi_horizon_recursive_predictions.csv", index=False)
+    res["recursive_metrics_df"].to_csv(out_dir / "multi_horizon_recursive_metrics.csv", index=False)
+    res["recursive_future_df"].to_csv(out_dir / "future_forecast_2026_recursive_h1_h6.csv", index=False)
+    res["comparison_df"].to_csv(out_dir / "direct_vs_recursive_comparison.csv", index=False)
     if not res["feature_importance_df"].empty:
         res["feature_importance_df"].to_csv(out_dir / "multi_horizon_feature_importance.csv", index=False)
     (out_dir / "multi_horizon_tuning_summary.json").write_text(
@@ -59,8 +63,14 @@ def main(argv: list[str] | None = None) -> int:
     summary_2325 = res["metrics_df"][
         (res["metrics_df"]["eval_period"] == "2023-2025") & (res["metrics_df"]["horizon"].isin([1, 3, 6]))
     ][["horizon", "model_name", "mae", "rmse", "mape", "mase_vs_naive_h"]]
-    print("MULTI-HORIZON SUMMARY (2023-2025, h=1,3,6):")
+    print("MULTI-HORIZON DIRECT SUMMARY (2023-2025, h=1,3,6):")
     print(summary_2325.to_string(index=False))
+
+    comp_36 = res["comparison_df"][
+        (res["comparison_df"]["eval_period"] == "2023-2025") & (res["comparison_df"]["horizon"].isin([3, 6]))
+    ][["horizon", "model_name", "direct_mae", "recursive_mae", "delta_mae_rec_minus_dir", "winner"]]
+    print("\nDIRECT VS RECURSIVE COMPARISON (2023-2025, h=3,6):")
+    print(comp_36.to_string(index=False))
     print(f"DQ19_MULTI_HORIZON: {res['audit_report']['overall_status']} -> {out_dir}")
     return 0 if res["audit_report"]["overall_status"] == "PASS" else 1
 

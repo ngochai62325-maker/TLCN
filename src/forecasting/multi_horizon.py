@@ -608,6 +608,280 @@ def _run_sarimax_exog_multi_horizon(
     return pred_frames, future_preds, fi_frames, tuning_summary
 
 
+def _extract_origin_exog(raw_indexed: pd.DataFrame, origin_mk: int) -> dict[str, float | int]:
+    """Trích xuất các biến ngoại sinh quan sát tại origin_mk (nghiêm ngặt <= origin_mk)."""
+    row = raw_indexed.loc[int(origin_mk)]
+    india_parb = float(row["usda_india_parb5_usd_t"]) if pd.notna(row["usda_india_parb5_usd_t"]) else np.nan
+    pak5 = float(row["usda_pak5_usd_t"]) if pd.notna(row["usda_pak5_usd_t"]) else np.nan
+    return {
+        "urea_lag_1": float(row["wb_urea_usd_t"]),
+        "crude_oil_lag_1": float(row["wb_crude_oil_usd_bbl"]),
+        "thai5_lag_1": float(row["usda_thai5_usd_t"]),
+        "india_parb_lag_1": india_parb,
+        "pak5_lag_1": pak5,
+        "india_white_quote_missing_lag_1": int(pd.isna(row["usda_india_broken5_usd_t"])),
+        "india_parb_missing_lag_1": int(pd.isna(row["usda_india_parb5_usd_t"])),
+        "pak5_missing_lag_1": int(pd.isna(row["usda_pak5_usd_t"])),
+    }
+
+
+def _build_recursive_step_features(
+    y_history: list[float],
+    target_mk: int,
+    origin_exog: dict[str, float | int],
+) -> dict[str, float | int]:
+    """Tạo 1 vector 20 đặc trưng cho bước dự báo đệ quy kế tiếp dựa trên lịch sử/dự báo y_history."""
+    y_last = float(y_history[-1])
+    row: dict[str, float | int] = {}
+    for k in LAGS:
+        row[f"y_lag_{k}"] = float(y_history[-k])
+    for w in WINDOWS:
+        win = y_history[-w:]
+        row[f"y_roll_mean_{w}"] = float(np.mean(win))
+        row[f"y_roll_std_{w}"] = float(np.std(win, ddof=1))
+    row["month_of_year"] = int(int(target_mk) % 100)
+    row["urea_lag_1"] = origin_exog["urea_lag_1"]
+    row["crude_oil_lag_1"] = origin_exog["crude_oil_lag_1"]
+    row["thai5_lag_1"] = origin_exog["thai5_lag_1"]
+    row["india_parb_lag_1"] = origin_exog["india_parb_lag_1"]
+    row["pak5_lag_1"] = origin_exog["pak5_lag_1"]
+    row["india_white_quote_missing_lag_1"] = origin_exog["india_white_quote_missing_lag_1"]
+    row["india_parb_missing_lag_1"] = origin_exog["india_parb_missing_lag_1"]
+    row["pak5_missing_lag_1"] = origin_exog["pak5_missing_lag_1"]
+    row["spread_vn_thai_lag_1"] = y_last - float(origin_exog["thai5_lag_1"])
+    row["spread_vn_india_lag_1"] = (
+        y_last - float(origin_exog["india_parb_lag_1"]) if pd.notna(origin_exog["india_parb_lag_1"]) else np.nan
+    )
+    return row
+
+
+def _roll_xgb_recursive(
+    mdl,
+    cols: list[str],
+    y_history_init: list[float],
+    origin_mk: int,
+    origin_exog: dict[str, float | int],
+    steps: int,
+) -> list[float]:
+    """Dự báo đệ quy 1..steps tháng bằng cách nạp ngược giá dự báo của bước trước."""
+    y_hist = list(y_history_init)
+    preds: list[float] = []
+    for step in range(1, steps + 1):
+        target_mk = shift_month_key(origin_mk, step)
+        feat = _build_recursive_step_features(y_hist, target_mk, origin_exog)
+        X_step = pd.DataFrame([feat], columns=cols)
+        delta_hat = float(mdl.predict(X_step)[0])
+        y_next = float(y_hist[-1] + delta_hat)
+        y_hist.append(y_next)
+        preds.append(y_next)
+    return preds
+
+
+def _run_xgb_recursive_multi_horizon(
+    mart_df: pd.DataFrame,
+    raw_df: pd.DataFrame,
+    horizons: tuple[int, ...],
+    h1_tuning_summary: dict[str, dict],
+    random_state: int = RANDOM_STATE,
+) -> tuple[list[pd.DataFrame], dict[str, dict[int, dict[str, float]]]]:
+    """Huấn luyện 1 mô hình XGBoost 1-step duy nhất rồi cuộn đệ quy cho h = 1..max(horizons)."""
+    scenarios = {"xgb_base": BASE_FEATURES, "xgb_competitor": COMPETITOR_FEATURES}
+    h1_df = build_horizon_dataset(mart_df, 1)
+    train_h1 = h1_df[h1_df["split"] == "train"].reset_index(drop=True)
+    raw_indexed, y_w = warmup_target(raw_df)
+
+    pred_frames: list[pd.DataFrame] = []
+    future_preds: dict[str, dict[int, dict[str, float]]] = {name: {} for name in scenarios}
+    max_h = max(horizons)
+
+    for model_name, cols in scenarios.items():
+        best_params = h1_tuning_summary[model_name]["h1"]["best_params"]
+        mdl_train = _make_regressor(best_params, random_state=random_state)
+        mdl_train.fit(train_h1[cols], train_h1["target_delta_h"])
+
+        for h in horizons:
+            h_df = build_horizon_dataset(mart_df, h)
+            test_df = h_df[h_df["split"] == "test"].reset_index(drop=True)
+            y_hats = []
+            for origin_mk in test_df["origin_month_key"].astype("int64"):
+                y_hist_init = y_w.loc[: int(origin_mk)].to_numpy(dtype=float).tolist()
+                origin_exog = _extract_origin_exog(raw_indexed, int(origin_mk))
+                step_preds = _roll_xgb_recursive(mdl_train, cols, y_hist_init, int(origin_mk), origin_exog, steps=h)
+                y_hats.append(step_preds[-1])
+
+            pred_frames.append(_format_mh_predictions(
+                horizon=h,
+                origin_month_key=test_df["origin_month_key"],
+                month_key=test_df["month_key"],
+                model_name=model_name,
+                actual_usd_t=test_df["y"],
+                predicted_usd_t=y_hats,
+            ))
+
+        mdl_full = _make_regressor(best_params, random_state=random_state)
+        mdl_full.fit(h1_df[cols], h1_df["target_delta_h"])
+        fut_hist_init = y_w.loc[:FUTURE_ORIGIN].to_numpy(dtype=float).tolist()
+        fut_exog = _extract_origin_exog(raw_indexed, FUTURE_ORIGIN)
+        fut_roll = _roll_xgb_recursive(mdl_full, cols, fut_hist_init, FUTURE_ORIGIN, fut_exog, steps=max_h)
+        for h in horizons:
+            future_preds[model_name][h] = {
+                "predicted_usd_t": fut_roll[h - 1],
+                "lower_95": np.nan,
+                "upper_95": np.nan,
+                "pi_method": "empirical_backtest_rmse_95",
+            }
+
+    return pred_frames, future_preds
+
+
+def _run_sarimax_exog_recursive_multi_horizon(
+    mart_df: pd.DataFrame,
+    raw_df: pd.DataFrame,
+    horizons: tuple[int, ...],
+) -> tuple[list[pd.DataFrame], dict[int, dict[str, float]], dict]:
+    """Fit 1 mô hình SARIMAX-Exog 1-step duy nhất, giữ nguyên exog tại origin và dự báo đệ quy h bước."""
+    exog_cols = list(SARIMAX_EXOG_FEATURES)
+    h1_df = build_horizon_dataset(mart_df, 1)
+    train_mask = (h1_df["split"] == "train").to_numpy()
+    train_df = h1_df[train_mask].reset_index(drop=True)
+    raw_sorted = raw_df.sort_values("month_key").set_index("month_key")
+    mk_to_pos = {int(mk): pos for pos, mk in enumerate(h1_df["month_key"].astype("int64"))}
+
+    imp = SimpleImputer(strategy="median").fit(train_df[exog_cols])
+    sc = StandardScaler().fit(imp.transform(train_df[exog_cols]))
+    ex_all = sc.transform(imp.transform(h1_df[exog_cols]))
+    ex_train = ex_all[train_mask]
+    y_all_log = np.log(h1_df["y"].to_numpy(dtype=float))
+    y_train_log = y_all_log[train_mask]
+
+    best_res, best_order = _select_sarimax_exog_fit(y_train_log, ex_train)
+    frozen_params = np.asarray(best_res.params, dtype=float).copy()
+
+    pred_frames: list[pd.DataFrame] = []
+    max_drift = 0.0
+    for h in horizons:
+        h_df = build_horizon_dataset(mart_df, h)
+        test_df = h_df[h_df["split"] == "test"].reset_index(drop=True)
+        preds, lows, highs = [], [], []
+        for origin_mk in test_df["origin_month_key"].astype("int64"):
+            origin_pos = mk_to_pos[int(origin_mk)]
+            raw_o = raw_sorted.loc[int(origin_mk)]
+            ex_o_df = pd.DataFrame([{
+                "thai5_lag_1": float(raw_o["usda_thai5_usd_t"]),
+                "pak5_lag_1": raw_o["usda_pak5_usd_t"],
+                "india_parb_lag_1": raw_o["usda_india_parb5_usd_t"],
+            }], columns=exog_cols)
+            ex_o = sc.transform(imp.transform(ex_o_df))
+            ex_future = np.repeat(ex_o, h, axis=0)
+            p, lo, hi, drift = _sarimax_frozen_forecast(
+                y_prefix=y_all_log[: origin_pos + 1],
+                order=best_order,
+                seasonal_order=(0, 0, 0, 0),
+                frozen_params=frozen_params,
+                steps=h,
+                exog_prefix=ex_all[: origin_pos + 1],
+                exog_future=ex_future,
+            )
+            max_drift = max(max_drift, drift)
+            preds.append(p)
+            lows.append(lo)
+            highs.append(hi)
+
+        pred_frames.append(_format_mh_predictions(
+            horizon=h,
+            origin_month_key=test_df["origin_month_key"],
+            month_key=test_df["month_key"],
+            model_name="sarimax_exog",
+            actual_usd_t=test_df["y"],
+            predicted_usd_t=preds,
+            lower_95=lows,
+            upper_95=highs,
+        ))
+
+    # Full fit 2010..2025 để dự báo đệ quy 2026-01..2026-06 từ origin 2025-12
+    imp_full = SimpleImputer(strategy="median").fit(h1_df[exog_cols])
+    sc_full = StandardScaler().fit(imp_full.transform(h1_df[exog_cols]))
+    ex_full = sc_full.transform(imp_full.transform(h1_df[exog_cols]))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        full_res = SARIMAX(
+            y_all_log,
+            exog=ex_full,
+            order=best_order,
+            enforce_stationarity=False,
+            enforce_invertibility=False,
+        ).fit(disp=False, maxiter=200)
+
+    raw_fut = raw_sorted.loc[FUTURE_ORIGIN]
+    ex_fut_df = pd.DataFrame([{
+        "thai5_lag_1": float(raw_fut["usda_thai5_usd_t"]),
+        "pak5_lag_1": raw_fut["usda_pak5_usd_t"],
+        "india_parb_lag_1": raw_fut["usda_india_parb5_usd_t"],
+    }], columns=exog_cols)
+    max_h = max(horizons)
+    ex_future_2026 = np.repeat(sc_full.transform(imp_full.transform(ex_fut_df)), max_h, axis=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        fc26 = full_res.get_forecast(steps=max_h, exog=ex_future_2026)
+        m26 = np.asarray(fc26.predicted_mean, dtype=float)
+        ci26 = np.asarray(fc26.conf_int(alpha=0.05), dtype=float)
+
+    future_preds = {
+        h: {
+            "predicted_usd_t": float(np.exp(m26[h - 1])),
+            "lower_95": float(np.exp(ci26[h - 1, 0])),
+            "upper_95": float(np.exp(ci26[h - 1, 1])),
+            "pi_method": "analytical_95",
+        }
+        for h in horizons
+    }
+    meta = {
+        "best_order": list(best_order),
+        "max_param_drift": max_drift,
+        "exog_strategy": "origin_carry_forward",
+    }
+    return pred_frames, future_preds, meta
+
+
+def compare_direct_vs_recursive(
+    direct_metrics_df: pd.DataFrame,
+    recursive_metrics_df: pd.DataFrame,
+) -> pd.DataFrame:
+    """So sánh định lượng giữa dự báo trực tiếp (Direct) và đệ quy (Recursive)."""
+    merged = direct_metrics_df.merge(
+        recursive_metrics_df,
+        on=["horizon", "model_name", "eval_period", "n_months"],
+        suffixes=("_direct", "_recursive"),
+    )
+    delta_mae = merged["mae_recursive"] - merged["mae_direct"]
+    pct_diff = np.where(merged["mae_direct"] > 0, delta_mae / merged["mae_direct"] * 100.0, 0.0)
+    winners = np.where(
+        np.abs(delta_mae) <= 1e-4,
+        "tie",
+        np.where(merged["mae_direct"] < merged["mae_recursive"], "direct", "recursive"),
+    )
+    out = pd.DataFrame({
+        "horizon": merged["horizon"].astype("int64"),
+        "model_name": merged["model_name"],
+        "eval_period": merged["eval_period"],
+        "n_months": merged["n_months"].astype("int64"),
+        "direct_mae": merged["mae_direct"].round(4),
+        "recursive_mae": merged["mae_recursive"].round(4),
+        "delta_mae_rec_minus_dir": delta_mae.round(4),
+        "pct_diff_mae": np.round(pct_diff, 2),
+        "direct_rmse": merged["rmse_direct"].round(4),
+        "recursive_rmse": merged["rmse_recursive"].round(4),
+        "direct_mape": merged["mape_direct"].round(4),
+        "recursive_mape": merged["mape_recursive"].round(4),
+        "direct_mase": merged["mase_vs_naive_h_direct"].round(4),
+        "recursive_mase": merged["mase_vs_naive_h_recursive"].round(4),
+        "winner": winners,
+    })
+    rank = {name: i for i, name in enumerate(ALL_MODELS)}
+    out["_rank"] = out["model_name"].map(rank).fillna(99)
+    return out.sort_values(["eval_period", "horizon", "_rank"]).drop(columns="_rank").reset_index(drop=True)
+
+
 def evaluate_multi_horizon(pred_df: pd.DataFrame) -> pd.DataFrame:
     """Tính MAE, RMSE, MAPE, sMAPE, MASE theo (model_name, horizon, eval_period)."""
     rows = []
@@ -645,8 +919,10 @@ def audit_multi_horizon_dq19(
     mh_pred_df: pd.DataFrame,
     tuning_summary: dict,
     horizons: tuple[int, ...] = KEY_HORIZONS,
+    recursive_pred_df: pd.DataFrame | None = None,
+    recursive_sarimax_meta: dict | None = None,
 ) -> dict:
-    """Kiểm định chống rò rỉ DQ19 cho dự báo đa chân trời (alignment, gap CV và counterfactual 202307)."""
+    """Kiểm định chống rò rỉ DQ19 cho cả dự báo Direct và Recursive (alignment, gap CV, counterfactual 202307)."""
     for h in sorted(mh_pred_df["horizon"].unique()):
         sub = mh_pred_df[mh_pred_df["horizon"] == int(h)]
         expected_origins = [shift_month_key(int(mk), -int(h)) for mk in sub["month_key"]]
@@ -720,13 +996,64 @@ def audit_multi_horizon_dq19(
             "sarimax_exog_diff_after": round(sx_after, 4),
         }
 
-    return {
+    rec_checks: dict | None = None
+    if recursive_pred_df is not None:
+        h1_max_diff: float | None = None
+        if 1 in mh_pred_df["horizon"].unique() and 1 in recursive_pred_df["horizon"].unique():
+            h1_dir = mh_pred_df[mh_pred_df["horizon"] == 1].sort_values(["model_name", "month_key"]).reset_index(drop=True)
+            h1_rec = recursive_pred_df[recursive_pred_df["horizon"] == 1].sort_values(["model_name", "month_key"]).reset_index(drop=True)
+            h1_max_diff = float(np.max(np.abs(h1_dir["predicted_usd_t"].to_numpy(dtype=float) - h1_rec["predicted_usd_t"].to_numpy(dtype=float))))
+            assert h1_max_diff <= 1e-5, f"h=1 direct vs recursive mismatch: {h1_max_diff}"
+
+        if recursive_sarimax_meta is not None:
+            assert recursive_sarimax_meta["max_param_drift"] == 0.0, "Recursive SARIMAX-Exog param drift detected"
+
+        rec_cf: dict[str, dict] = {}
+        for h in audit_horizons:
+            h_orig = build_horizon_dataset(mart_df, h)
+            te_orig = h_orig[h_orig["split"] == "test"].reset_index(drop=True)
+            before_mask = te_orig["origin_month_key"].to_numpy(dtype="int64") < perturb_mk
+            after_mask = ~before_mask
+
+            xgb_r_orig, _ = _run_xgb_recursive_multi_horizon(mart_df, raw_df, (h,), tuning_summary)
+            xgb_r_corr, _ = _run_xgb_recursive_multi_horizon(corr_mart, corr_raw, (h,), tuning_summary)
+            xr_o = [f for f in xgb_r_orig if f["model_name"].iloc[0] == "xgb_competitor"][0].sort_values("month_key")["predicted_usd_t"].to_numpy(dtype=float)
+            xr_c = [f for f in xgb_r_corr if f["model_name"].iloc[0] == "xgb_competitor"][0].sort_values("month_key")["predicted_usd_t"].to_numpy(dtype=float)
+            xr_before = float(np.max(np.abs(xr_o[before_mask] - xr_c[before_mask])))
+            xr_after = float(np.max(np.abs(xr_o[after_mask] - xr_c[after_mask])))
+            assert xr_before == 0.0 and xr_after > 0.0, f"Recursive XGB counterfactual failed h={h}: {xr_before}, {xr_after}"
+
+            sx_r_orig, _, _ = _run_sarimax_exog_recursive_multi_horizon(mart_df, raw_df, (h,))
+            sx_r_corr, _, _ = _run_sarimax_exog_recursive_multi_horizon(corr_mart, corr_raw, (h,))
+            sr_o = sx_r_orig[0].sort_values("month_key")["predicted_usd_t"].to_numpy(dtype=float)
+            sr_c = sx_r_corr[0].sort_values("month_key")["predicted_usd_t"].to_numpy(dtype=float)
+            sr_before = float(np.max(np.abs(sr_o[before_mask] - sr_c[before_mask])))
+            sr_after = float(np.max(np.abs(sr_o[after_mask] - sr_c[after_mask])))
+            assert sr_before == 0.0 and sr_after > 0.0, f"Recursive SARIMAX counterfactual failed h={h}: {sr_before}, {sr_after}"
+
+            rec_cf[f"h{h}"] = {
+                "xgb_competitor_diff_before": xr_before,
+                "xgb_competitor_diff_after": round(xr_after, 4),
+                "sarimax_exog_diff_before": sr_before,
+                "sarimax_exog_diff_after": round(sr_after, 4),
+            }
+
+        rec_checks = {
+            "h1_direct_vs_recursive_max_diff": h1_max_diff,
+            "sarimax_exog_max_param_drift": recursive_sarimax_meta["max_param_drift"] if recursive_sarimax_meta else 0.0,
+            "counterfactual_checks": rec_cf,
+        }
+
+    report = {
         "overall_status": "PASS",
         "audited_horizons": audit_horizons,
         "sarima_max_param_drift": tuning_summary["sarima"]["max_param_drift"],
         "gap_cv_checks": gap_cv_checks,
         "counterfactual_checks": counterfactual_results,
     }
+    if rec_checks is not None:
+        report["recursive_checks"] = rec_checks
+    return report
 
 
 def _plot_multi_horizon_charts(
@@ -820,6 +1147,130 @@ def _plot_multi_horizon_charts(
     plt.close(fig)
 
 
+def _plot_direct_vs_recursive_charts(
+    mart_df: pd.DataFrame,
+    direct_pred_df: pd.DataFrame,
+    recursive_pred_df: pd.DataFrame,
+    comparison_df: pd.DataFrame,
+    direct_future_df: pd.DataFrame,
+    recursive_future_df: pd.DataFrame,
+    out_dir: Path,
+) -> None:
+    """Vẽ 2 biểu đồ so sánh chiến lược Direct vs Recursive (h = 1..6 & tương lai 2026)."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    comp_2325 = comparison_df[comparison_df["eval_period"] == "2023-2025"].copy()
+
+    # Chart 4: 3-panel MAE comparison across h=1..6 for xgb_base, xgb_competitor, sarimax_exog
+    focus_models = ["xgb_base", "xgb_competitor", "sarimax_exog"]
+    titles = {
+        "xgb_base": "XGBoost Base (14 biến)",
+        "xgb_competitor": "XGBoost Competitor (20 biến)",
+        "sarimax_exog": "SARIMAX-Exog (3 biến đối thủ)",
+    }
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.9), sharey=True, dpi=180)
+    for ax, m_name in zip(axes, focus_models):
+        sub = comp_2325[comp_2325["model_name"] == m_name].sort_values("horizon")
+        hs = sub["horizon"].to_numpy()
+        d_mae = sub["direct_mae"].to_numpy()
+        r_mae = sub["recursive_mae"].to_numpy()
+        ax.plot(hs, d_mae, marker="o", lw=2.3, color="#0f766e", label="Direct (Chuyên biệt từng h)")
+        ax.plot(hs, r_mae, marker="s", lw=2.2, ls="--", color="#b45309", label="Recursive (Học từ giá dự báo)")
+        for h_mark in (3, 6):
+            row_h = sub[sub["horizon"] == h_mark]
+            if not row_h.empty:
+                dv = float(row_h["direct_mae"].iloc[0])
+                rv = float(row_h["recursive_mae"].iloc[0])
+                diff = rv - dv
+                ax.annotate(
+                    f"h={h_mark}\nD:{dv:.1f} | R:{rv:.1f}\n({diff:+.1f})",
+                    xy=(h_mark, max(dv, rv)),
+                    xytext=(h_mark - 0.55 if h_mark == 6 else h_mark - 0.1, max(dv, rv) + 6.5),
+                    fontsize=7.8,
+                    fontweight="bold",
+                    color="#0f172a",
+                    bbox={"boxstyle": "round,pad=0.22", "fc": "#ffffff", "ec": "#cbd5e1", "alpha": 0.94},
+                )
+        ax.set_title(titles[m_name], fontsize=10.5, fontweight="bold")
+        ax.set_xlabel("Chân trời h (tháng)")
+        ax.set_xticks(hs)
+        ax.grid(ls="--", alpha=0.35)
+    axes[0].set_ylabel("Test MAE 2023–2025 (USD/tấn)")
+    axes[0].set_ylim(0, max(comp_2325["direct_mae"].max(), comp_2325["recursive_mae"].max()) + 22)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.suptitle("So sánh 2 cách dự báo đa chân trời (h = 1..6): Direct vs Recursive (2023–2025)", fontsize=12.5, fontweight="bold", y=0.99)
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.92), ncol=2, frameon=False, fontsize=9.2)
+    fig.tight_layout(rect=[0, 0, 1, 0.85])
+    fig.savefig(out_dir / "fig_mh4_direct_vs_recursive_error.png", dpi=180, bbox_inches="tight")
+    plt.close(fig)
+
+    # Chart 5: Left = h=6 backtest (2023-2025); Right = Future 2026-01..2026-06
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.4, 5.0), dpi=180, gridspec_kw={"width_ratios": [1.35, 1.0]})
+
+    h6_d = direct_pred_df[direct_pred_df["horizon"] == 6].copy()
+    h6_r = recursive_pred_df[recursive_pred_df["horizon"] == 6].copy()
+    h6_d["month_date"] = pd.to_datetime(h6_d["month_key"].astype(str), format="%Y%m")
+    h6_r["month_date"] = pd.to_datetime(h6_r["month_key"].astype(str), format="%Y%m")
+    act = h6_d[["month_date", "actual_usd_t"]].drop_duplicates().sort_values("month_date")
+
+    ax1.plot(act["month_date"], act["actual_usd_t"], color="#111827", lw=2.3, marker="o", ms=3.0, label="Actual (WB VN 5%)")
+    pair_styles = [
+        ("xgb_competitor", "#0f766e", "XGB Competitor"),
+        ("sarimax_exog", "#1d4ed8", "SARIMAX-Exog"),
+    ]
+    for m_name, color, lbl in pair_styles:
+        sd = h6_d[h6_d["model_name"] == m_name].sort_values("month_date")
+        sr = h6_r[h6_r["model_name"] == m_name].sort_values("month_date")
+        ax1.plot(sd["month_date"], sd["predicted_usd_t"], color=color, lw=1.9, ls="-", label=f"{lbl} — Direct")
+        ax1.plot(sr["month_date"], sr["predicted_usd_t"], color=color, lw=1.9, ls="--", label=f"{lbl} — Recursive")
+
+    ax1.axvspan(SHOCK_SPAN[0], SHOCK_SPAN[1], color="#ef4444", alpha=0.10, label="Ấn Độ cấm XK")
+    ax1.set_title("(A) Đối chiếu tại h = 6 tháng (2023–2025)", fontsize=10.5, fontweight="bold")
+    ax1.set_ylabel("Giá FOB (USD/tấn)")
+    ax1.xaxis.set_major_locator(mdates.MonthLocator(interval=4))
+    ax1.xaxis.set_major_formatter(mdates.DateFormatter("%m/%Y"))
+    ax1.tick_params(axis="x", rotation=25)
+    ax1.grid(axis="y", ls="--", alpha=0.35)
+    ax1.legend(loc="upper right", fontsize=7.6, frameon=True, framealpha=0.92)
+
+    # Right panel: 2026-01..2026-06
+    hist = mart_df[mart_df["month_key"] >= 202506].copy()
+    hist["month_date"] = pd.to_datetime(hist["month_key"].astype(str), format="%Y%m")
+    last_dt = hist["month_date"].iloc[-1]
+    last_y = float(hist["y"].iloc[-1])
+
+    fut_d = direct_future_df.copy()
+    fut_r = recursive_future_df.copy()
+    fut_d["month_date"] = pd.to_datetime(fut_d["month_start"])
+    fut_r["month_date"] = pd.to_datetime(fut_r["month_start"])
+
+    ax2.plot(hist["month_date"], hist["y"], color="#111827", lw=2.3, marker="o", ms=3.5, label="Actual H2/2025")
+    for m_name, color, lbl in pair_styles:
+        sd = fut_d[fut_d["model_name"] == m_name].sort_values("month_date")
+        sr = fut_r[fut_r["model_name"] == m_name].sort_values("month_date")
+        ax2.plot(
+            pd.concat([pd.Series([last_dt]), sd["month_date"]], ignore_index=True),
+            np.concatenate([[last_y], sd["predicted_usd_t"].to_numpy(dtype=float)]),
+            color=color, lw=2.0, ls="-", marker="o", ms=4.0, label=f"{lbl} — Direct",
+        )
+        ax2.plot(
+            pd.concat([pd.Series([last_dt]), sr["month_date"]], ignore_index=True),
+            np.concatenate([[last_y], sr["predicted_usd_t"].to_numpy(dtype=float)]),
+            color=color, lw=2.0, ls="--", marker="s", ms=4.0, label=f"{lbl} — Recursive",
+        )
+    ax2.axvline(last_dt, color="#475569", ls=":", lw=1.4)
+    ax2.set_title("(B) Dự báo Tương lai 2026-01..2026-06 (Origin 2025-12)", fontsize=10.5, fontweight="bold")
+    ax2.xaxis.set_major_locator(mdates.MonthLocator(interval=2))
+    ax2.xaxis.set_major_formatter(mdates.DateFormatter("%m/%Y"))
+    ax2.tick_params(axis="x", rotation=25)
+    ax2.grid(axis="y", ls="--", alpha=0.35)
+    ax2.legend(loc="upper right", fontsize=7.6, frameon=True, framealpha=0.92)
+
+    fig.suptitle("Quỹ đạo Dự báo Direct vs Recursive ở h = 6 và Triển vọng 6 Tháng 2026", fontsize=12.5, fontweight="bold", y=0.99)
+    fig.tight_layout(rect=[0, 0, 1, 0.94])
+    fig.savefig(out_dir / "fig_mh5_direct_vs_recursive_h6_and_2026.png", dpi=180, bbox_inches="tight")
+    plt.close(fig)
+
+
 def run_multi_horizon_pipeline(
     mart_df: pd.DataFrame,
     raw_df: pd.DataFrame,
@@ -829,7 +1280,7 @@ def run_multi_horizon_pipeline(
     param_grid: dict | None = None,
     output_dir: str | Path | None = None,
 ) -> dict:
-    """Chạy toàn bộ dự báo đa chân trời (h = 1..6) cho 5 mô hình, tính metrics, future 2026 và audit DQ19."""
+    """Chạy cả Direct và Recursive (h = 1..6) cho 5 mô hình, so sánh, dự báo 2026 và audit DQ19."""
     hs = tuple(sorted(set(int(h) for h in horizons)))
     naive_frames, naive_fut = _run_naive_multi_horizon(mart_df, raw_df, hs)
     sarima_frames, sarima_fut, sarima_meta = _run_sarima_multi_horizon(mart_df, hs, use_log=True)
@@ -838,49 +1289,63 @@ def run_multi_horizon_pipeline(
     )
     sx_frames, sx_fut, sx_fi, sx_tuning = _run_sarimax_exog_multi_horizon(mart_df, raw_df, hs)
 
-    pred_df = pd.concat([*naive_frames, *sarima_frames, *xgb_frames, *sx_frames], ignore_index=True)
     rank = {name: i for i, name in enumerate(ALL_MODELS)}
+    pred_df = pd.concat([*naive_frames, *sarima_frames, *xgb_frames, *sx_frames], ignore_index=True)
     pred_df["_rank"] = pred_df["model_name"].map(rank).fillna(99)
     pred_df = pred_df.sort_values(["horizon", "_rank", "month_key"]).drop(columns="_rank").reset_index(drop=True)
-
     metrics_df = evaluate_multi_horizon(pred_df)
-    all_fut = {
-        "naive": naive_fut,
-        "sarima": sarima_fut,
-        **xgb_fut,
-        "sarimax_exog": sx_fut,
-    }
-    rmse_lookup = {
-        (r["model_name"], int(r["horizon"])): float(r["rmse"])
-        for _, r in metrics_df[metrics_df["eval_period"] == "2023-2025"].iterrows()
-    }
 
-    future_rows = []
-    for h in hs:
-        target_mk = shift_month_key(FUTURE_ORIGIN, h)
-        target_dt = pd.Timestamp(f"{target_mk}01").strftime("%Y-%m-%d")
-        for model_name in ALL_MODELS:
-            entry = all_fut[model_name][h]
-            pred_val = float(entry["predicted_usd_t"])
-            if entry["pi_method"] == "analytical_95":
-                lo = float(entry["lower_95"])
-                hi = float(entry["upper_95"])
-            else:
-                rmse_h = rmse_lookup[(model_name, h)]
-                lo = max(1.0, pred_val - 1.96 * rmse_h)
-                hi = pred_val + 1.96 * rmse_h
-            future_rows.append({
-                "horizon": int(h),
-                "origin_month_key": FUTURE_ORIGIN,
-                "month_key": int(target_mk),
-                "month_start": target_dt,
-                "model_name": model_name,
-                "predicted_usd_t": round(pred_val, 4),
-                "lower_95": round(lo, 4),
-                "upper_95": round(hi, 4),
-                "pi_method": entry["pi_method"],
-            })
-    future_df = pd.DataFrame(future_rows, columns=FUTURE_COLUMNS)
+    # Recursive (Iterative) strategy using 1-step models when horizon=1 is present or tuned on h=1
+    h1_xgb_tuning = xgb_tuning
+    if 1 not in hs:
+        _, _, _, h1_xgb_tuning = _run_xgb_multi_horizon(
+            mart_df, raw_df, (1,), param_grid=param_grid, n_splits=n_splits, n_perm_repeats=0,
+        )
+    xgb_rec_frames, xgb_rec_fut = _run_xgb_recursive_multi_horizon(mart_df, raw_df, hs, h1_tuning_summary=h1_xgb_tuning)
+    sx_rec_frames, sx_rec_fut, sx_rec_meta = _run_sarimax_exog_recursive_multi_horizon(mart_df, raw_df, hs)
+
+    rec_pred_df = pd.concat([*naive_frames, *sarima_frames, *xgb_rec_frames, *sx_rec_frames], ignore_index=True)
+    rec_pred_df["_rank"] = rec_pred_df["model_name"].map(rank).fillna(99)
+    rec_pred_df = rec_pred_df.sort_values(["horizon", "_rank", "month_key"]).drop(columns="_rank").reset_index(drop=True)
+    rec_metrics_df = evaluate_multi_horizon(rec_pred_df)
+    comparison_df = compare_direct_vs_recursive(metrics_df, rec_metrics_df)
+
+    def _build_future_df(fut_map: dict[str, dict[int, dict[str, float]]], m_df: pd.DataFrame) -> pd.DataFrame:
+        rmse_lookup = {
+            (r["model_name"], int(r["horizon"])): float(r["rmse"])
+            for _, r in m_df[m_df["eval_period"] == "2023-2025"].iterrows()
+        }
+        rows = []
+        for h in hs:
+            target_mk = shift_month_key(FUTURE_ORIGIN, h)
+            target_dt = pd.Timestamp(f"{target_mk}01").strftime("%Y-%m-%d")
+            for model_name in ALL_MODELS:
+                entry = fut_map[model_name][h]
+                pred_val = float(entry["predicted_usd_t"])
+                if entry["pi_method"] == "analytical_95":
+                    lo = float(entry["lower_95"])
+                    hi = float(entry["upper_95"])
+                else:
+                    rmse_h = rmse_lookup[(model_name, h)]
+                    lo = max(1.0, pred_val - 1.96 * rmse_h)
+                    hi = pred_val + 1.96 * rmse_h
+                rows.append({
+                    "horizon": int(h),
+                    "origin_month_key": FUTURE_ORIGIN,
+                    "month_key": int(target_mk),
+                    "month_start": target_dt,
+                    "model_name": model_name,
+                    "predicted_usd_t": round(pred_val, 4),
+                    "lower_95": round(lo, 4),
+                    "upper_95": round(hi, 4),
+                    "pi_method": entry["pi_method"],
+                })
+        return pd.DataFrame(rows, columns=FUTURE_COLUMNS)
+
+    all_fut = {"naive": naive_fut, "sarima": sarima_fut, **xgb_fut, "sarimax_exog": sx_fut}
+    all_rec_fut = {"naive": naive_fut, "sarima": sarima_fut, **xgb_rec_fut, "sarimax_exog": sx_rec_fut}
+    future_df = _build_future_df(all_fut, metrics_df)
+    rec_future_df = _build_future_df(all_rec_fut, rec_metrics_df)
 
     fi_df = pd.concat([*xgb_fi, *sx_fi], ignore_index=True) if (xgb_fi or sx_fi) else pd.DataFrame()
     tuning_summary = {
@@ -889,16 +1354,31 @@ def run_multi_horizon_pipeline(
         "xgb_base": xgb_tuning["xgb_base"],
         "xgb_competitor": xgb_tuning["xgb_competitor"],
         "sarimax_exog": sx_tuning,
+        "recursive_sarimax_exog": sx_rec_meta,
     }
-    audit_report = audit_multi_horizon_dq19(raw_df, mart_df, pred_df, tuning_summary=tuning_summary, horizons=tuple(h for h in KEY_HORIZONS if h in hs) or (hs[-1],))
+    audit_report = audit_multi_horizon_dq19(
+        raw_df,
+        mart_df,
+        pred_df,
+        tuning_summary=tuning_summary,
+        horizons=tuple(h for h in KEY_HORIZONS if h in hs) or (hs[-1],),
+        recursive_pred_df=rec_pred_df,
+        recursive_sarimax_meta=sx_rec_meta,
+    )
 
     if output_dir is not None:
-        _plot_multi_horizon_charts(mart_df, pred_df, metrics_df, future_df, Path(output_dir))
+        out_path = Path(output_dir)
+        _plot_multi_horizon_charts(mart_df, pred_df, metrics_df, future_df, out_path)
+        _plot_direct_vs_recursive_charts(mart_df, pred_df, rec_pred_df, comparison_df, future_df, rec_future_df, out_path)
 
     return {
         "predictions_df": pred_df,
         "metrics_df": metrics_df,
         "future_df": future_df,
+        "recursive_predictions_df": rec_pred_df,
+        "recursive_metrics_df": rec_metrics_df,
+        "recursive_future_df": rec_future_df,
+        "comparison_df": comparison_df,
         "feature_importance_df": fi_df,
         "tuning_summary": tuning_summary,
         "audit_report": audit_report,
