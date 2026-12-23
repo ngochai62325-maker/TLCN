@@ -1,9 +1,13 @@
 """Entrypoint Streamlit đa trang đọc trực tiếp từ `iceberg.bi_serving` qua Trino."""
 from __future__ import annotations
 
+import logging
+
 import streamlit as st
 
+from logging_utils import ROOT_LOGGER_NAME, configure_logging, log_exception
 from ui.cache import cached_health, get_config
+from ui.error_boundary import run_page_safely
 
 st.set_page_config(
     page_title="TLCN Rice Lakehouse — Dashboard",
@@ -13,6 +17,8 @@ st.set_page_config(
 )
 
 cfg = get_config()
+configure_logging(cfg.log_level, cfg.log_dir)
+logger = logging.getLogger(f"{ROOT_LOGGER_NAME}.main")
 
 pages = {
     "Tổng quan & Phân tích Gold": [
@@ -41,8 +47,9 @@ with st.sidebar:
             st.success(f"Trino sẵn sàng: {ready}/{total} bảng", icon=":material/check_circle:")
         else:
             st.warning(f"Trino kết nối: {ready}/{total} bảng sẵn sàng", icon=":material/warning:")
-    except Exception:
-        st.error("Trino chưa kết nối", icon=":material/error:")
+    except Exception as exc:
+        error_id = log_exception(logger, "sidebar.health_check", exc)
+        st.error(f"Trino chưa kết nối (Mã lỗi: `{error_id}`)", icon=":material/error:")
 
     if st.button("Làm mới dữ liệu (Xóa cache)", use_container_width=True):
         st.cache_data.clear()
@@ -52,4 +59,8 @@ with st.sidebar:
     st.caption("Cache tự làm mới sau 5 phút để bảo vệ RAM Trino (`192MB/query`).")
 
 nav = st.navigation(pages)
-nav.run()
+run_page_safely(
+    nav.run,
+    page_name=getattr(nav, "title", "unknown"),
+    show_details=cfg.show_error_details,
+)

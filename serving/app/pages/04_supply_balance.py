@@ -7,7 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ui.cache import cached_sua_components, cached_usda_psd, run_safe_query
-from ui.components import PALETTE, fmt_num, render_download_csv, render_empty_notice, render_guardrail_note, style_plotly
+from ui.components import PALETTE, fmt_num, render_download_csv, render_empty_notice, render_guardrail_note, render_plotly_chart
 
 st.title("Cân đối Cung – Cầu & An ninh Lương thực (Việt Nam)")
 st.caption("Tách biệt hoàn toàn năm dương lịch (FAO SUA `v_sua_components`) và niên vụ canh tác (USDA PSD `v_usda_psd`).")
@@ -52,15 +52,16 @@ with tab_sua:
                     name="Khối lượng (triệu tấn)",
                 )
             )
-            style_plotly(
+            render_plotly_chart(
                 fig_bar,
                 f"12 cấu phần SUA Việt Nam năm {focus_y} (giữ nguyên dấu +/-)",
                 "Cấu phần",
                 "Triệu tấn",
-                height=420,
+                height=440,
                 hovermode="y unified",
+                show_legend=False,
+                title_max_chars=46,
             )
-            st.plotly_chart(fig_bar, use_container_width=True)
 
         with col_r:
             all_metrics = sorted(sua["metric_vi"].dropna().unique().tolist())
@@ -79,8 +80,14 @@ with tab_sua:
                     markers=True,
                     labels={"year": "Năm", "y": "Triệu tấn", "metric_vi": "Chỉ tiêu"},
                 )
-                style_plotly(fig_line, "Diễn biến cấu phần SUA theo năm dương lịch", "Triệu tấn", "Năm", height=360)
-                st.plotly_chart(fig_line, use_container_width=True)
+                render_plotly_chart(
+                    fig_line,
+                    "Diễn biến cấu phần SUA theo năm dương lịch",
+                    "Triệu tấn",
+                    "Năm",
+                    height=420,
+                    title_max_chars=46,
+                )
             else:
                 render_empty_notice("Chọn ít nhất một chỉ tiêu.")
 
@@ -100,78 +107,100 @@ with tab_psd:
         render_empty_notice()
     else:
         piv = psd.pivot_table(index="market_year", columns="attribute", values="value", aggfunc="first").sort_index()
-        latest_my = int(piv.index.max())
+        if piv.empty:
+            render_empty_notice("Không có dữ liệu PSD hợp lệ để tạo bảng cân đối.")
+        else:
+            latest_my = int(piv.index.max())
 
-        def _psd_val(attr: str):
-            return float(piv.loc[latest_my, attr]) if attr in piv.columns and pd.notna(piv.loc[latest_my, attr]) else None
+            def _psd_val(attr: str):
+                return float(piv.loc[latest_my, attr]) if attr in piv.columns and pd.notna(piv.loc[latest_my, attr]) else None
 
-        end_stk = _psd_val("Ending Stocks")
-        dom_cons = _psd_val("Domestic Consumption")
-        stu_latest = (end_stk / dom_cons * 100.0) if (end_stk is not None and dom_cons and dom_cons > 0) else None
+            end_stk = _psd_val("Ending Stocks")
+            dom_cons = _psd_val("Domestic Consumption")
+            stu_latest = (end_stk / dom_cons * 100.0) if (end_stk is not None and dom_cons and dom_cons > 0) else None
 
-        p1, p2, p3, p4 = st.columns(4)
-        p1.metric(f"Sản xuất ({latest_my})", fmt_num((_psd_val("Production") or 0) / 1e6, 2, " tr tấn") if _psd_val("Production") is not None else "—")
-        p2.metric(f"Tiêu dùng nội địa ({latest_my})", fmt_num((dom_cons or 0) / 1e6, 2, " tr tấn") if dom_cons is not None else "—")
-        p3.metric(f"Tồn kho cuối kỳ ({latest_my})", fmt_num((end_stk or 0) / 1e6, 2, " tr tấn") if end_stk is not None else "—")
-        p4.metric(f"Stocks-to-Use ({latest_my})", fmt_num(stu_latest, 1, "%"))
+            p1, p2, p3, p4 = st.columns(4)
+            p1.metric(f"Sản xuất ({latest_my})", fmt_num((_psd_val("Production") or 0) / 1e6, 2, " tr tấn") if _psd_val("Production") is not None else "—")
+            p2.metric(f"Tiêu dùng nội địa ({latest_my})", fmt_num((dom_cons or 0) / 1e6, 2, " tr tấn") if dom_cons is not None else "—")
+            p3.metric(f"Tồn kho cuối kỳ ({latest_my})", fmt_num((end_stk or 0) / 1e6, 2, " tr tấn") if end_stk is not None else "—")
+            p4.metric(f"Stocks-to-Use ({latest_my})", fmt_num(stu_latest, 1, "%"))
 
-        c1, c2 = st.columns(2)
-        with c1:
-            bal_cols = [c for c in ["Production", "Domestic Consumption", "Beginning Stocks", "Ending Stocks"] if c in piv.columns]
-            fig_bal = go.Figure()
-            color_map = {
-                "Production": PALETTE["teal"],
-                "Domestic Consumption": PALETTE["blue"],
-                "Beginning Stocks": PALETTE["slate"],
-                "Ending Stocks": PALETTE["gold"],
-            }
-            for col in bal_cols:
-                fig_bal.add_trace(
-                    go.Scatter(
-                        x=piv.index,
-                        y=piv[col] / 1e6,
-                        name=col,
-                        mode="lines+markers",
-                        line=dict(color=color_map.get(col, PALETTE["purple"]), width=2.2),
+            c1, c2 = st.columns(2)
+            with c1:
+                bal_cols = [c for c in ["Production", "Domestic Consumption", "Beginning Stocks", "Ending Stocks"] if c in piv.columns]
+                fig_bal = go.Figure()
+                color_map = {
+                    "Production": PALETTE["teal"],
+                    "Domestic Consumption": PALETTE["blue"],
+                    "Beginning Stocks": PALETTE["slate"],
+                    "Ending Stocks": PALETTE["gold"],
+                }
+                for col in bal_cols:
+                    fig_bal.add_trace(
+                        go.Scatter(
+                            x=piv.index,
+                            y=piv[col] / 1e6,
+                            name=col,
+                            mode="lines+markers",
+                            line=dict(color=color_map.get(col, PALETTE["purple"]), width=2.2),
+                        )
                     )
+                render_plotly_chart(
+                    fig_bal,
+                    "Cân đối sản xuất, tiêu dùng & tồn kho theo niên vụ (MY)",
+                    "Triệu tấn",
+                    "Market Year",
+                    height=420,
+                    title_max_chars=46,
                 )
-            style_plotly(fig_bal, "Cân đối sản xuất, tiêu dùng & tồn kho theo niên vụ (MY)", "Triệu tấn", "Market Year", height=380)
-            st.plotly_chart(fig_bal, use_container_width=True)
 
-        with c2:
-            if "Ending Stocks" in piv.columns and "Domestic Consumption" in piv.columns:
-                stu_series = (piv["Ending Stocks"] / piv["Domestic Consumption"].where(piv["Domestic Consumption"] > 0)) * 100.0
-                fig_stu = go.Figure(
-                    go.Scatter(
-                        x=stu_series.index,
-                        y=stu_series.values,
-                        name="Stocks-to-Use (%)",
-                        mode="lines+markers",
-                        fill="tozeroy",
-                        line=dict(color=PALETTE["gold"], width=2.2),
+            with c2:
+                if "Ending Stocks" in piv.columns and "Domestic Consumption" in piv.columns:
+                    stu_series = (piv["Ending Stocks"] / piv["Domestic Consumption"].where(piv["Domestic Consumption"] > 0)) * 100.0
+                    fig_stu = go.Figure(
+                        go.Scatter(
+                            x=stu_series.index,
+                            y=stu_series.values,
+                            name="Stocks-to-Use (%)",
+                            mode="lines+markers",
+                            fill="tozeroy",
+                            line=dict(color=PALETTE["gold"], width=2.2),
+                        )
                     )
-                )
-                style_plotly(fig_stu, "Tỷ lệ dự trữ Stocks-to-Use (%)", "%", "Market Year", height=380)
-                st.plotly_chart(fig_stu, use_container_width=True)
-            else:
-                render_empty_notice("Thiếu cột Ending Stocks hoặc Domestic Consumption.")
+                    render_plotly_chart(
+                        fig_stu,
+                        "Tỷ lệ dự trữ Stocks-to-Use (%)",
+                        "%",
+                        "Market Year",
+                        height=420,
+                        show_legend=False,
+                        title_max_chars=46,
+                    )
+                else:
+                    render_empty_notice("Thiếu cột Ending Stocks hoặc Domestic Consumption.")
 
-        trade_cols = [c for c in ["Exports", "TY Exports", "Imports", "TY Imports", "TY Imp. from U.S."] if c in piv.columns]
-        if trade_cols:
-            fig_tr = go.Figure()
-            for col in trade_cols:
-                dash = "dash" if col.startswith("TY ") else "solid"
-                fig_tr.add_trace(
-                    go.Scatter(
-                        x=piv.index,
-                        y=piv[col] / 1e6,
-                        name=col,
-                        mode="lines",
-                        line=dict(width=2.2, dash=dash),
+            trade_cols = [c for c in ["Exports", "TY Exports", "Imports", "TY Imports", "TY Imp. from U.S."] if c in piv.columns]
+            if trade_cols:
+                fig_tr = go.Figure()
+                for col in trade_cols:
+                    dash = "dash" if col.startswith("TY ") else "solid"
+                    fig_tr.add_trace(
+                        go.Scatter(
+                            x=piv.index,
+                            y=piv[col] / 1e6,
+                            name=col,
+                            mode="lines",
+                            line=dict(width=2.2, dash=dash),
+                        )
                     )
+                render_plotly_chart(
+                    fig_tr,
+                    "So sánh dòng thương mại Niên vụ (MY) và Năm thương mại (TY) — không cộng gộp",
+                    "Triệu tấn",
+                    "Market Year",
+                    height=420,
+                    title_max_chars=74,
                 )
-            style_plotly(fig_tr, "So sánh dòng thương mại Niên vụ (MY) và Năm thương mại (TY) — không cộng gộp", "Triệu tấn", "Market Year", height=360)
-            st.plotly_chart(fig_tr, use_container_width=True)
 
         render_guardrail_note(
             "Không trộn `market_year` của USDA PSD với `calendar_year` của NSO/FAO. Không cộng tồn kho qua các niên vụ (`NO_SUM_OVER_TIME`), "

@@ -14,7 +14,7 @@ from ui.cache import (
     cached_forecast_mh_predictions,
     run_safe_query,
 )
-from ui.components import MODEL_COLORS, PALETTE, fmt_num, hex_to_rgba, render_download_csv, render_empty_notice, style_plotly
+from ui.components import MODEL_COLORS, PALETTE, fmt_num, hex_to_rgba, render_download_csv, render_empty_notice, render_plotly_chart
 
 st.title("Dự báo Đa bước 1–6T, Năm 2026 & Kiểm định DQ19")
 st.caption("Nguồn: 4 bảng đa bước trong `iceberg.bi_serving` + báo cáo JSON DQ19 (read-only mount `/data/forecast`).")
@@ -90,14 +90,14 @@ with tab_2026:
                         line=dict(color=color, width=2.5),
                     )
                 )
-            style_plotly(
+            render_plotly_chart(
                 fig_26,
                 f"Quỹ đạo dự báo giá gạo VN 5% tấm (01–06/2026) — {'Direct' if strat_26 == 'direct' else 'Recursive'}",
                 "USD/tấn",
                 "Tháng dự báo",
-                height=420,
+                height=450,
+                title_max_chars=74,
             )
-            st.plotly_chart(fig_26, use_container_width=True)
         else:
             render_empty_notice("Chọn ít nhất 1 mô hình.")
 
@@ -159,8 +159,14 @@ with tab_mh:
                 line=dict(color=MODEL_COLORS.get(sel_mh_model, PALETTE["teal"]), width=2.2, dash="dash"),
             )
         )
-        style_plotly(fig_bt, f"Backtest h={int(horizon_mh)} tháng ({strat_mh}) — {lbl_mh.get(sel_mh_model, sel_mh_model)}", "USD/tấn", "Tháng", height=390)
-        st.plotly_chart(fig_bt, use_container_width=True)
+        render_plotly_chart(
+            fig_bt,
+            f"Backtest h={int(horizon_mh)} tháng ({strat_mh}) — {lbl_mh.get(sel_mh_model, sel_mh_model)}",
+            "USD/tấn",
+            "Tháng",
+            height=430,
+            title_max_chars=74,
+        )
 
     col_h1, col_h2 = st.columns(2)
     with col_h1:
@@ -175,8 +181,17 @@ with tab_mh:
                 color_continuous_scale="Tealgrn_r",
                 labels=dict(x="Horizon (tháng)", y="Mô hình", color=heat_metric.upper()),
             )
-            style_plotly(fig_h, f"Heatmap {heat_metric.upper()} theo Mô hình × Horizon ({sel_ep_label})", "Mô hình", "Horizon", height=340, hovermode="closest")
-            st.plotly_chart(fig_h, use_container_width=True)
+            render_plotly_chart(
+                fig_h,
+                f"Heatmap {heat_metric.upper()} theo Mô hình × Horizon ({sel_ep_label})",
+                "Mô hình",
+                "Horizon",
+                height=390,
+                hovermode="closest",
+                show_legend=False,
+                extra_top_margin=8,
+                title_max_chars=46,
+            )
         else:
             render_empty_notice()
 
@@ -188,8 +203,16 @@ with tab_mh:
             fig_dvr.add_trace(go.Bar(x=dvr_h["model_label_vi"], y=dvr_h["direct_mae"], name="Direct MAE", marker_color=PALETTE["teal"]))
             fig_dvr.add_trace(go.Bar(x=dvr_h["model_label_vi"], y=dvr_h["recursive_mae"], name="Recursive MAE", marker_color=PALETTE["gold"]))
             fig_dvr.update_layout(barmode="group")
-            style_plotly(fig_dvr, f"So sánh Direct vs Recursive MAE (h={int(horizon_mh)}, {sel_ep_label})", "MAE (USD/t)", "Mô hình", height=340, hovermode="x")
-            st.plotly_chart(fig_dvr, use_container_width=True)
+            render_plotly_chart(
+                fig_dvr,
+                f"So sánh Direct vs Recursive MAE (h={int(horizon_mh)}, {sel_ep_label})",
+                "MAE (USD/t)",
+                "Mô hình",
+                height=410,
+                hovermode="x",
+                legend_position="top",
+                title_max_chars=46,
+            )
         else:
             render_empty_notice()
 

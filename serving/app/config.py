@@ -16,10 +16,19 @@ class ServingConfig:
     trino_http_scheme: str = "http"
     forecast_audit_dir: Path = Path("/data/forecast")
     query_timeout_seconds: int = 30
+    log_level: str = "INFO"
+    log_dir: Path = Path("/var/log/tlcn-serving")
+    show_error_details: bool = False
 
     @property
     def trino_url(self) -> str:
         return f"{self.trino_http_scheme}://{self.trino_host}:{self.trino_port}"
+
+
+def _parse_bool(raw: str | None, default: bool = False) -> bool:
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes"}
 
 
 def load_config() -> ServingConfig:
@@ -33,4 +42,7 @@ def load_config() -> ServingConfig:
         trino_http_scheme=os.environ.get("TRINO_HTTP_SCHEME", "http").strip() or "http",
         forecast_audit_dir=Path(os.environ.get("FORECAST_AUDIT_DIR", "/data/forecast")),
         query_timeout_seconds=int(os.environ.get("TRINO_QUERY_TIMEOUT", "30")),
+        log_level=os.environ.get("SERVING_LOG_LEVEL", "INFO").strip().upper() or "INFO",
+        log_dir=Path(os.environ.get("SERVING_LOG_DIR", "/var/log/tlcn-serving")),
+        show_error_details=_parse_bool(os.environ.get("SERVING_SHOW_ERROR_DETAILS"), default=False),
     )

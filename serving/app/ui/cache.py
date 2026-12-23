@@ -1,11 +1,13 @@
 """Wrapper cache (`@st.cache_resource` & `@st.cache_data`) và xử lý lỗi thân thiện cho UI."""
 from __future__ import annotations
 
+import logging
 from typing import Any, Callable
 
 import streamlit as st
 
 from config import ServingConfig, load_config
+from logging_utils import ROOT_LOGGER_NAME, log_exception
 from services import (
     ServingDataError,
     TableNotReadyError,
@@ -15,6 +17,8 @@ from services import (
     load_dq19_reports,
     queries,
 )
+
+logger = logging.getLogger(f"{ROOT_LOGGER_NAME}.cache")
 
 CACHE_TTL_SECONDS = 300
 AUDIT_CACHE_TTL_SECONDS = 120
@@ -31,29 +35,40 @@ def get_connection() -> Any:
 
 
 def _safe_call(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any | None:
+    fn_name = getattr(fn, "__name__", "unknown")
     try:
         return fn(*args, **kwargs)
-    except TrinoConnectionError:
+    except TrinoConnectionError as exc:
         cfg = get_config()
+        error_id = log_exception(logger, f"query.{fn_name}", exc)
         st.error(
             f"Không thể kết nối tới Trino tại `{cfg.trino_url}`. "
-            "Hãy chạy `Khoi_Dong_He_Thong.bat` (hoặc đảm bảo container `trino` đang healthy) rồi bấm **Làm mới dữ liệu**."
+            "Hãy chạy `Khoi_Dong_He_Thong.bat` (hoặc đảm bảo container `trino` đang healthy) rồi bấm **Làm mới dữ liệu**. "
+            f"(Mã lỗi: `{error_id}`)"
         )
         return None
     except TableNotReadyError as exc:
+        error_id = log_exception(logger, f"query.{fn_name}", exc)
         st.warning(
             f"Dữ liệu trong `iceberg.bi_serving` chưa sẵn sàng ({exc}). "
-            "Hãy đồng bộ bằng lệnh: `python -m jobs.analytics.sync_bi_serving --verify`"
+            "Hãy đồng bộ bằng lệnh: `python -m jobs.analytics.sync_bi_serving --verify` "
+            f"(Mã lỗi: `{error_id}`)"
         )
         return None
     except ServingDataError as exc:
-        st.error(f"Không thể tải dữ liệu từ Trino: {exc}")
+        error_id = log_exception(logger, f"query.{fn_name}", exc)
+        st.error(f"Không thể tải dữ liệu từ Trino: {exc} (Mã lỗi: `{error_id}`)")
         return None
     except ValueError as exc:
-        st.warning(f"Tham số lọc không hợp lệ: {exc}")
+        error_id = log_exception(logger, f"query.{fn_name}", exc)
+        st.warning(f"Tham số lọc không hợp lệ: {exc} (Mã lỗi: `{error_id}`)")
         return None
-    except Exception:
-        st.error("Đã xảy ra lỗi không mong muốn khi truy vấn dữ liệu. Vui lòng thử làm mới trang.")
+    except Exception as exc:
+        error_id = log_exception(logger, f"query.{fn_name}", exc)
+        st.error(
+            f"Đã xảy ra lỗi không mong muốn khi truy vấn dữ liệu (Mã lỗi: `{error_id}`). "
+            "Vui lòng thử làm mới trang hoặc kiểm tra `logs/serving/serving.log`."
+        )
         return None
 
 

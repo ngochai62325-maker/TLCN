@@ -6,7 +6,7 @@ import plotly.express as px
 import streamlit as st
 
 from ui.cache import cached_fao_production, run_safe_query
-from ui.components import PALETTE, fmt_num, render_download_csv, render_empty_notice, render_guardrail_note, style_plotly
+from ui.components import PALETTE, fmt_num, render_download_csv, render_empty_notice, render_guardrail_note, render_plotly_chart
 
 st.title("Sản xuất & Năng suất Lúa Toàn cầu (FAOSTAT)")
 st.caption("Nguồn: `iceberg.bi_serving.v_fao_production` (lúa `CPC 0113`, 1961–2024).")
@@ -70,8 +70,14 @@ with col_l:
             color="area_name_vi",
             labels={"year": "Năm", metric_col: chosen_label, "area_name_vi": "Quốc gia"},
         )
-        style_plotly(fig_trend, f"Xu hướng {chosen_label}", chosen_label, "Năm", height=390)
-        st.plotly_chart(fig_trend, use_container_width=True)
+        render_plotly_chart(
+            fig_trend,
+            f"Xu hướng {chosen_label}",
+            chosen_label,
+            "Năm",
+            height=430,
+            title_max_chars=46,
+        )
     else:
         render_empty_notice("Hãy chọn ít nhất 1 quốc gia để xem xu hướng.")
 
@@ -87,19 +93,21 @@ with col_r:
             color_discrete_sequence=[PALETTE["teal"]],
             labels={metric_col: chosen_label, "area_name_vi": "Quốc gia"},
         )
-        style_plotly(
+        render_plotly_chart(
             fig_rank,
             f"Top {len(rank_plot)} quốc gia — {chosen_label} ({int(focus_year)})",
             "Quốc gia",
             chosen_label,
-            height=390,
+            height=430,
             hovermode="y unified",
+            show_legend=False,
+            title_max_chars=46,
         )
-        st.plotly_chart(fig_rank, use_container_width=True)
     else:
         render_empty_notice(f"Không có dữ liệu xếp hạng năm {int(focus_year)}.")
 
 scat_df = yr_df.dropna(subset=["area_ha", "computed_yield_kg_ha", "production_t"]).copy()
+scat_df = scat_df[scat_df["production_t"] > 0]
 if not scat_df.empty:
     fig_scat = px.scatter(
         scat_df,
@@ -116,15 +124,15 @@ if not scat_df.empty:
             "is_core_asia_5": "Core Asia 5",
         },
     )
-    style_plotly(
+    render_plotly_chart(
         fig_scat,
         f"Tương quan Diện tích vs Năng suất ({int(focus_year)}) — kích thước theo Sản lượng",
         "Năng suất (kg/ha)",
         "Diện tích thu hoạch (ha)",
-        height=390,
+        height=430,
         hovermode="closest",
+        title_max_chars=74,
     )
-    st.plotly_chart(fig_scat, use_container_width=True)
 
 render_guardrail_note(
     "Chỉ lấy mã quốc gia atomic (`is_country_scope = TRUE`), không cộng gộp với mã tổng hợp vùng/thế giới M49. "

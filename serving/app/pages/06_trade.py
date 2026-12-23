@@ -7,7 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ui.cache import cached_trade_bilateral, run_safe_query
-from ui.components import PALETTE, fmt_num, render_download_csv, render_empty_notice, render_guardrail_note, style_plotly
+from ui.components import PALETTE, fmt_num, render_download_csv, render_empty_notice, render_guardrail_note, render_plotly_chart
 
 st.title("Thương mại Song phương Gạo Việt Nam (FAOSTAT)")
 st.caption("Nguồn: `iceberg.bi_serving.v_trade_vn_bilateral` (Reporter VN 704, gạo xay xát `CPC 23161.02`, 2012–2023).")
@@ -82,9 +82,16 @@ with col_l:
             line=dict(color=PALETTE["gold"], width=2.5),
         )
     )
-    style_plotly(fig_yr, f"Kim ngạch & Đơn giá gia quyền {dir_label} theo năm", "Tỷ USD", "Năm", height=390)
-    fig_yr.update_layout(yaxis2=dict(title="USD/tấn", overlaying="y", side="right", showgrid=False))
-    st.plotly_chart(fig_yr, use_container_width=True)
+    fig_yr.update_layout(yaxis2=dict(title="USD/tấn", overlaying="y", side="right", showgrid=False, automargin=True))
+    render_plotly_chart(
+        fig_yr,
+        f"Kim ngạch & Đơn giá gia quyền {dir_label} theo năm",
+        "Tỷ USD",
+        "Năm",
+        height=430,
+        title_max_chars=46,
+        right_margin=56,
+    )
 
 with col_r:
     top_partners = yr_df.dropna(subset=["value_usd"]).sort_values("value_usd", ascending=False).head(12)
@@ -98,15 +105,16 @@ with col_r:
             color_discrete_sequence=[PALETTE["blue"] if direction == "import" else PALETTE["teal"]],
             labels={"x": "Triệu USD", "partner_name_vi": "Đối tác"},
         )
-        style_plotly(
+        render_plotly_chart(
             fig_tp,
             f"Top {len(tp_plot)} đối tác {dir_label} ({int(focus_yr)})",
             "Đối tác",
             "Triệu USD",
-            height=390,
+            height=430,
             hovermode="y unified",
+            show_legend=False,
+            title_max_chars=46,
         )
-        st.plotly_chart(fig_tp, use_container_width=True)
     else:
         render_empty_notice(f"Không có dữ liệu đối tác năm {int(focus_yr)}.")
 

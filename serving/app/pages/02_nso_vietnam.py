@@ -13,7 +13,7 @@ from ui.cache import (
     cached_nso_yield,
     run_safe_query,
 )
-from ui.components import PALETTE, fmt_num, render_download_csv, render_empty_notice, render_guardrail_note, style_plotly
+from ui.components import PALETTE, fmt_num, render_download_csv, render_empty_notice, render_guardrail_note, render_plotly_chart
 
 st.title("Sản xuất Lúa Việt Nam (NSO)")
 st.caption("Nguồn: Cục Thống kê Việt Nam (`v_nso_national_annual`, `v_nso_national_seasonal`, `v_nso_reported_yield`, `v_nso_provincial`).")
@@ -47,8 +47,12 @@ with tab_nat:
             fmt_num(latest["area_ha"] / 1e6, 2, " tr ha") if pd.notna(latest["area_ha"]) else "—",
         )
         if df_yld is not None and not df_yld.empty:
-            ly = df_yld.dropna(subset=["yield_kg_ha"]).sort_values("year").iloc[-1]
-            k3.metric(f"Năng suất công bố ({int(ly['year'])})", fmt_num(ly["yield_kg_ha"], 0, " kg/ha"))
+            valid_yld = df_yld.dropna(subset=["yield_kg_ha"]).sort_values("year")
+            if not valid_yld.empty:
+                ly = valid_yld.iloc[-1]
+                k3.metric(f"Năng suất công bố ({int(ly['year'])})", fmt_num(ly["yield_kg_ha"], 0, " kg/ha"))
+            else:
+                k3.metric("Năng suất công bố", "—")
         else:
             k3.metric("Năng suất công bố", "—")
         if peak_row is not None:
@@ -80,11 +84,18 @@ with tab_nat:
                     line=dict(color=PALETTE["gold"], width=2.5),
                 )
             )
-            style_plotly(fig_main, "Sản lượng & Diện tích gieo trồng cả năm", "Triệu tấn", "Năm", height=390)
             fig_main.update_layout(
-                yaxis2=dict(title="Triệu ha", overlaying="y", side="right", showgrid=False),
+                yaxis2=dict(title="Triệu ha", overlaying="y", side="right", showgrid=False, automargin=True),
             )
-            st.plotly_chart(fig_main, use_container_width=True)
+            render_plotly_chart(
+                fig_main,
+                "Sản lượng & Diện tích gieo trồng cả năm",
+                "Triệu tấn",
+                "Năm",
+                height=430,
+                title_max_chars=46,
+                right_margin=56,
+            )
 
         with col_r:
             if df_yld is not None and not df_yld.empty:
@@ -98,8 +109,15 @@ with tab_nat:
                         line=dict(color=PALETTE["blue"], width=2.5),
                     )
                 )
-                style_plotly(fig_yld, "Năng suất lúa công bố cả năm (V06.14)", "kg/ha", "Năm", height=390)
-                st.plotly_chart(fig_yld, use_container_width=True)
+                render_plotly_chart(
+                    fig_yld,
+                    "Năng suất lúa công bố cả năm (V06.14)",
+                    "kg/ha",
+                    "Năm",
+                    height=430,
+                    show_legend=False,
+                    title_max_chars=46,
+                )
             else:
                 render_empty_notice("Không có dữ liệu năng suất công bố trong khoảng năm đã chọn.")
 
@@ -117,8 +135,15 @@ with tab_nat:
                     name="Tăng trưởng YoY (%)",
                 )
             )
-            style_plotly(fig_yoy, "Tăng trưởng sản lượng YoY (%)", "%", "Năm", height=360)
-            st.plotly_chart(fig_yoy, use_container_width=True)
+            render_plotly_chart(
+                fig_yoy,
+                "Tăng trưởng sản lượng YoY (%)",
+                "%",
+                "Năm",
+                height=390,
+                show_legend=False,
+                title_max_chars=46,
+            )
 
         with col_sea:
             if df_sea is not None and not df_sea.empty:
@@ -129,8 +154,14 @@ with tab_nat:
                     color="season_label_vi",
                     labels={"x": "Năm", "y": "Triệu tấn", "season_label_vi": "Mùa vụ"},
                 )
-                style_plotly(fig_sea, "Cơ cấu sản lượng theo mùa vụ (không trộn với Annual)", "Triệu tấn", "Năm", height=360)
-                st.plotly_chart(fig_sea, use_container_width=True)
+                render_plotly_chart(
+                    fig_sea,
+                    "Cơ cấu sản lượng theo mùa vụ (không trộn với Annual)",
+                    "Triệu tấn",
+                    "Năm",
+                    height=410,
+                    title_max_chars=46,
+                )
             else:
                 render_empty_notice("Không có dữ liệu mùa vụ.")
 
@@ -179,7 +210,7 @@ with tab_prov:
             "Diện tích (ha)": "area_ha",
             "Năng suất (kg/ha)": "yield_kg_ha",
         }
-        chosen_metric_label = st.selectbox("Chỉ tiêu xếp hạng", list(metric_map.keys()), horizontal=False)
+        chosen_metric_label = st.selectbox("Chỉ tiêu xếp hạng", list(metric_map.keys()))
         metric_col = metric_map[chosen_metric_label]
 
         ranked = df_prov.dropna(subset=[metric_col]).sort_values(metric_col, ascending=False).copy()
@@ -196,15 +227,16 @@ with tab_prov:
                 labels={metric_col: chosen_metric_label, "province_name_vi": geo_label},
                 color_discrete_sequence=[PALETTE["teal"]],
             )
-            style_plotly(
+            render_plotly_chart(
                 fig_top,
                 f"Top {min(top_n, len(ranked))} {geo_label} — {chosen_metric_label} ({int(selected_year)}, {season_choice})",
                 geo_label,
                 chosen_metric_label,
-                height=max(360, min(620, 28 * len(top_df) + 80)),
+                height=max(390, min(640, 28 * len(top_df) + 100)),
                 hovermode="y unified",
+                show_legend=False,
+                title_max_chars=74,
             )
-            st.plotly_chart(fig_top, use_container_width=True)
 
             render_guardrail_note(
                 "Tách biệt hoàn toàn cấp Tỉnh/TP và cấp Vùng kinh tế; giữ nguyên ranh giới lịch sử từ nguồn NSO (không tự gộp nhãn địa lý)."

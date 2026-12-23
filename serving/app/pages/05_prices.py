@@ -13,7 +13,7 @@ from ui.cache import (
     cached_wb_benchmark,
     run_safe_query,
 )
-from ui.components import PALETTE, fmt_num, render_download_csv, render_empty_notice, render_guardrail_note, style_plotly
+from ui.components import PALETTE, fmt_num, render_download_csv, render_empty_notice, render_guardrail_note, render_plotly_chart
 
 st.title("Giá Gạo Quốc tế & Nội địa Việt Nam")
 st.caption("Nguồn: World Bank Pink Sheet, USDA Rice Yearbook FOB và Thị trường Nông sản VN.")
@@ -61,8 +61,14 @@ with tab_wb:
                         connectgaps=False,
                     )
                 )
-            style_plotly(fig_price, "Diễn biến giá chuẩn quốc tế theo tháng", "Giá gốc theo đơn vị chuỗi", "Tháng", height=400)
-            st.plotly_chart(fig_price, use_container_width=True)
+            render_plotly_chart(
+                fig_price,
+                "Diễn biến giá chuẩn quốc tế theo tháng",
+                "Giá gốc theo đơn vị chuỗi",
+                "Tháng",
+                height=450,
+                title_max_chars=74,
+            )
 
             col_vol, col_spr = st.columns(2)
             with col_vol:
@@ -77,8 +83,14 @@ with tab_wb:
                             connectgaps=False,
                         )
                     )
-                style_plotly(fig_vol, "Biến động trượt 12 tháng (StdDev log-return, %)", "%", "Tháng", height=350)
-                st.plotly_chart(fig_vol, use_container_width=True)
+                render_plotly_chart(
+                    fig_vol,
+                    "Biến động trượt 12 tháng (StdDev log-return, %)",
+                    "%",
+                    "Tháng",
+                    height=410,
+                    title_max_chars=46,
+                )
 
             with col_spr:
                 rice_only = df_wb[df_wb["series_code"].isin(["rice_viet_namese_5", "rice_thai_5"])]
@@ -88,8 +100,15 @@ with tab_wb:
                         spread = (piv_r["rice_viet_namese_5"] - piv_r["rice_thai_5"]).dropna()
                         colors = [PALETTE["teal"] if v >= 0 else PALETTE["coral"] for v in spread.values]
                         fig_spr = go.Figure(go.Bar(x=spread.index, y=spread.values, marker_color=colors, name="VN 5% − Thái 5%"))
-                        style_plotly(fig_spr, "Chênh lệch giá gạo VN 5% − Thái 5% (USD/tấn)", "USD/tấn", "Tháng", height=350)
-                        st.plotly_chart(fig_spr, use_container_width=True)
+                        render_plotly_chart(
+                            fig_spr,
+                            "Chênh lệch giá gạo VN 5% − Thái 5% (USD/tấn)",
+                            "USD/tấn",
+                            "Tháng",
+                            height=410,
+                            show_legend=False,
+                            title_max_chars=46,
+                        )
                     else:
                         render_empty_notice("Cần cả hai chuỗi gạo VN 5% và Thái 5% để tính chênh lệch.")
                 else:
@@ -154,21 +173,22 @@ with tab_usda:
                         connectgaps=False,
                     )
                 )
-            style_plotly(
-                fig_u,
-                "Giá gạo xuất khẩu FOB tham chiếu (USDA Yearbook) — khoảng trống thể hiện thiếu báo giá/lệnh cấm",
-                "USD/tấn",
-                "Kỳ tham chiếu",
-                height=420,
-            )
             if monthly_mode.startswith("Kỳ tháng"):
                 fig_u.add_vrect(
                     x0="2023-08-01", x1="2024-08-31",
                     fillcolor="rgba(220,38,38,0.08)", line_width=0,
                     annotation_text="Ấn Độ cấm XK gạo trắng (08/2023–08/2024)",
-                    annotation_position="top left",
+                    annotation_position="inside top left",
+                    annotation_font_size=11,
                 )
-            st.plotly_chart(fig_u, use_container_width=True)
+            render_plotly_chart(
+                fig_u,
+                "Giá gạo xuất khẩu FOB tham chiếu (USDA Yearbook) — khoảng trống thể hiện thiếu báo giá/lệnh cấm",
+                "USD/tấn",
+                "Kỳ tham chiếu",
+                height=470,
+                title_max_chars=74,
+            )
         else:
             render_empty_notice()
 
@@ -183,13 +203,19 @@ with tab_vn:
     if opts is None:
         st.stop()
     v1, v2, v3, v4 = st.columns(4)
-    vn_years = v1.slider(
-        "Khoảng năm",
-        min_value=int(opts["min_year"]),
-        max_value=int(opts["max_year"]),
-        value=(max(int(opts["min_year"]), int(opts["max_year"]) - 2), int(opts["max_year"])),
-        key="vn_years",
-    )
+    min_y = int(opts["min_year"])
+    max_y = int(opts["max_year"])
+    if min_y < max_y:
+        vn_years = v1.slider(
+            "Khoảng năm",
+            min_value=min_y,
+            max_value=max_y,
+            value=(max(min_y, max_y - 2), max_y),
+            key="vn_years",
+        )
+    else:
+        v1.caption(f"Năm dữ liệu: **{min_y}**")
+        vn_years = (min_y, max_y)
     default_mkts = ["An Giang"] if "An Giang" in opts["markets"] else opts["markets"][:1]
     sel_mkts = v2.multiselect("Thị trường / Tỉnh", opts["markets"], default=default_mkts, key="vn_mkt")
     default_cmds = opts["commodities"][:3]
@@ -233,8 +259,15 @@ with tab_vn:
             labels={"date": "Ngày", "price_vnd_kg": "VND/kg", "full_series": "Chuỗi báo giá"},
         )
         fig_vn.update_traces(connectgaps=False)
-        style_plotly(fig_vn, "Diễn biến báo giá lúa gạo nội địa VN (tối đa 8 chuỗi nhiều bản ghi nhất)", "VND/kg", "Ngày", height=420)
-        st.plotly_chart(fig_vn, use_container_width=True)
+        render_plotly_chart(
+            fig_vn,
+            "Diễn biến báo giá lúa gạo nội địa VN (tối đa 8 chuỗi nhiều bản ghi nhất)",
+            "VND/kg",
+            "Ngày",
+            height=490,
+            legend_y=-0.24,
+            title_max_chars=74,
+        )
 
         render_guardrail_note(
             "Không gộp các nguồn tin (`information_source`) hoặc loại giá (`price_type`) khác nhau thành một chuỗi. "
