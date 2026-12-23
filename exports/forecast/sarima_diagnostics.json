@@ -65,7 +65,7 @@
   },
   "static_multistep_metrics": {
     "MAE": 93.22,
-    "RMSE": 112.72,
+    "RMSE": 112.71,
     "MAPE_pct": 17.74,
     "sMAPE_pct": 19.54
   },
@@ -80,24 +80,24 @@
       "model_name": "sarima",
       "eval_period": "2023-2025",
       "n_months": 36,
-      "mae": 14.2894,
-      "rmse": 18.49,
+      "mae": 14.2891,
+      "rmse": 18.4897,
       "mape": 2.9757
     },
     {
       "model_name": "sarima",
       "eval_period": "2023",
       "n_months": 12,
-      "mae": 19.5843,
-      "rmse": 24.3368,
-      "mape": 3.6391
+      "mae": 19.5833,
+      "rmse": 24.3358,
+      "mape": 3.639
     },
     {
       "model_name": "sarima",
       "eval_period": "2024-2025",
       "n_months": 24,
-      "mae": 11.6419,
-      "rmse": 14.72,
+      "mae": 11.642,
+      "rmse": 14.7204,
       "mape": 2.644
     }
   ],
@@ -117,7 +117,7 @@
     "aic": -567.06,
     "bic": -554.94,
     "ljung_box_lag": 12,
-    "ljung_box_pvalue": 0.7911,
+    "ljung_box_pvalue": 0.7912,
     "residuals_white_noise": true,
     "resid_mean": -0.00029,
     "resid_std": 0.03721

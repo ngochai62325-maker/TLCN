@@ -216,6 +216,42 @@ services:
       retries: 18
       start_period: 30s
 
+  serving:
+    profiles: ["serving"]
+    image: ${TLCN_SERVING_IMAGE:-tlcn/serving-streamlit:local}
+    build:
+      context: ./serving
+      dockerfile: Dockerfile
+    mem_limit: 384m
+    cpus: 1
+    ports:
+      - 127.0.0.1:${SERVING_PORT:-8501}:8501
+    environment:
+      TRINO_HOST: trino
+      TRINO_PORT: "8080"
+      TRINO_CATALOG: iceberg
+      TRINO_SCHEMA: bi_serving
+      TRINO_USER: tlcn_streamlit
+      FORECAST_AUDIT_DIR: /data/forecast
+    volumes:
+      - ./serving/app:/app:ro
+      - ./exports/forecast:/data/forecast:ro
+    command:
+      - streamlit
+      - run
+      - /app/main.py
+      - --server.port=8501
+      - --server.address=0.0.0.0
+      - --server.headless=true
+    depends_on:
+      trino: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
 volumes:
   local_minio_data:
   local_postgres_data:

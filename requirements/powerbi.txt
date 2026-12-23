@@ -1,3 +1,0 @@
-# Optional PBIR source validation only; no change to Docker/runtime locks.
-# Mart export uses the project's existing pandas/Python dependencies.
-jsonschema>=4.23,<5

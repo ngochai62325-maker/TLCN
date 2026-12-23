@@ -1,4 +1,4 @@
 model_name,eval_period,n_months,mae,rmse,mape
 sarimax_exog,2023-2025,36,11.2085,14.9603,2.2391
 sarimax_exog,2023,12,14.0573,17.5771,2.5605
-sarimax_exog,2024-2025,24,9.7842,13.4625,2.0784
+sarimax_exog,2024-2025,24,9.7841,13.4625,2.0784

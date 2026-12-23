@@ -1,0 +1,16 @@
+horizon,variant,n_exog,exog_features,best_order,n_params,train_aic,train_bic,test_mae_2023_2025,test_rmse_2023_2025,test_mape_2023_2025,test_mae_2023
+1,sarima_univariate,0,(none),"[2, 1, 1]",4,-567.06,-554.94,14.2891,18.4897,2.9757,19.5833
+1,sarimax_costs_only,2,"urea_lag_1,crude_oil_lag_1","[2, 1, 1]",6,-565.18,-546.99,14.6876,18.7907,3.0417,20.1027
+1,sarimax_competitors_3,3,"thai5_lag_1,pak5_lag_1,india_parb_lag_1","[1, 1, 0]",5,-571.94,-556.75,11.2085,14.9603,2.2391,14.0573
+1,sarimax_comp_plus_costs_5,5,"thai5_lag_1,pak5_lag_1,india_parb_lag_1,urea_lag_1,crude_oil_lag_1","[2, 1, 1]",9,-569.6,-542.33,11.9877,16.6803,2.463,16.6425
+1,sarimax_comp_plus_spreads_5,5,"thai5_lag_1,pak5_lag_1,india_parb_lag_1,spread_vn_thai_lag_1,spread_vn_india_lag_1","[2, 1, 1]",9,-579.41,-552.14,10.4573,13.4842,2.0975,13.6218
+3,sarima_univariate,0,(none),"[0, 1, 1]",2,-557.36,-551.33,35.9126,47.6937,7.3623,45.4867
+3,sarimax_costs_only,2,"urea_lag_1,crude_oil_lag_1","[2, 1, 1]",6,-556.3,-538.2,44.136,56.1411,9.4143,57.2937
+3,sarimax_competitors_3,3,"thai5_lag_1,pak5_lag_1,india_parb_lag_1","[1, 1, 0]",5,-560.09,-544.97,36.6908,48.8509,7.5623,44.9342
+3,sarimax_comp_plus_costs_5,5,"thai5_lag_1,pak5_lag_1,india_parb_lag_1,urea_lag_1,crude_oil_lag_1","[1, 1, 0]",7,-556.74,-535.57,37.0719,49.1389,7.6152,45.0587
+3,sarimax_comp_plus_spreads_5,5,"thai5_lag_1,pak5_lag_1,india_parb_lag_1,spread_vn_thai_lag_1,spread_vn_india_lag_1","[1, 1, 0]",7,-557.34,-536.17,37.3124,49.8225,7.7094,46.8916
+6,sarima_univariate,0,(none),"[2, 1, 0]",3,-564.82,-555.83,74.7086,87.7266,15.5278,85.7174
+6,sarimax_costs_only,2,"urea_lag_1,crude_oil_lag_1","[2, 1, 0]",5,-562.41,-547.42,72.8234,85.5772,15.1328,81.4225
+6,sarimax_competitors_3,3,"thai5_lag_1,pak5_lag_1,india_parb_lag_1","[2, 1, 0]",6,-566.81,-548.83,72.572,86.01,15.1557,80.7064
+6,sarimax_comp_plus_costs_5,5,"thai5_lag_1,pak5_lag_1,india_parb_lag_1,urea_lag_1,crude_oil_lag_1","[0, 1, 1]",7,-563.87,-542.89,69.8056,83.1299,14.5488,75.8302
+6,sarimax_comp_plus_spreads_5,5,"thai5_lag_1,pak5_lag_1,india_parb_lag_1,spread_vn_thai_lag_1,spread_vn_india_lag_1","[2, 1, 0]",8,-563.15,-539.17,73.3696,86.9795,15.3648,81.5711

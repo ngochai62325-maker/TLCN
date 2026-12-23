@@ -25,7 +25,7 @@
     "use_log": true,
     "max_param_drift_refit_false": 0.0,
     "counterfactual_diff_before_or_at_perturb": 0.0,
-    "counterfactual_diff_after_perturb": 34668.9412,
+    "counterfactual_diff_after_perturb": 34670.3884,
     "saved_vs_local_max_diff": 0.0,
     "stationarity_n_obs": 153,
     "warnings": []
@@ -120,7 +120,7 @@
         ],
         "max_param_drift_refit_false": 0.0,
         "counterfactual_diff_before_or_at_perturb": 0.0,
-        "counterfactual_diff_after_perturb": 28369.0691,
+        "counterfactual_diff_after_perturb": 28369.1416,
         "saved_months_above_train_max": 6,
         "saved_max_predicted_usd_t": 650.27,
         "saved_vs_local_max_diff": 0.0

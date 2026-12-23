@@ -173,10 +173,20 @@ def test_end_to_end_dag_chain_and_export_marts(monkeypatch, tmp_path):
     monkeypatch.setattr(mart_mod, "build_mart", lambda raw: mart_df)
     monkeypatch.setattr(mart_mod, "check_dq19", lambda raw, mart: {"dq19_status": "PASS"})
 
-    res = mod.run_export_marts(conf={"verify_powerbi": False}, root=tmp_path)
+    import analytics.bi_serving as bi_serving_mod
+    monkeypatch.setattr(bi_serving_mod, "sync_views", lambda trino_url=None: ["v_nso_provincial"])
+
+    res_default = mod.run_export_marts(conf={}, root=tmp_path)
+    assert res_default["status"] == "SUCCESS"
+    assert res_default["powerbi"] is None
+    assert res_default["forecast_mart"]["dq19"]["dq19_status"] == "PASS"
+    assert res_default["bi_serving_views"] == ["v_nso_provincial"]
+
+    res = mod.run_export_marts(conf={"export_powerbi": True, "verify_powerbi": False}, root=tmp_path)
     assert res["status"] == "SUCCESS"
     assert res["powerbi"]["rows"] == {"fact_overview.csv": 9}
     assert res["forecast_mart"]["dq19"]["dq19_status"] == "PASS"
+    assert res["bi_serving_views"] == ["v_nso_provincial"]
 
 
 def test_run_forecasting_models_success_and_missing_ml_libs(monkeypatch, tmp_path):
@@ -195,10 +205,14 @@ def test_run_forecasting_models_success_and_missing_ml_libs(monkeypatch, tmp_pat
             pd.DataFrame({"model_name": ["naive"], "mape": [3.0]}),
         ),
     )
+    import analytics.bi_serving as bi_serving_mod
+    monkeypatch.setattr(bi_serving_mod, "sync_forecast_tables", lambda forecast_dir=None, trino_url=None: {"forecast_future_2026": 60})
+
     ok_res = mod.run_forecasting_models(conf={}, root=tmp_path)
     assert ok_res["status"] == "SUCCESS"
     assert ok_res["predictions_rows"] == 1
     assert ok_res["metrics_rows"] == 1
+    assert ok_res["bi_serving_tables"] == {"forecast_future_2026": 60}
 
     import builtins
 

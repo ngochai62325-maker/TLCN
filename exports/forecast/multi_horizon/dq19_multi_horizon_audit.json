@@ -1,0 +1,79 @@
+{
+  "overall_status": "PASS",
+  "audited_horizons": [
+    1,
+    3,
+    6
+  ],
+  "sarima_max_param_drift": 0.0,
+  "gap_cv_checks": {
+    "h1": {
+      "gap": 0,
+      "train_rows": 156,
+      "leakage_free": true
+    },
+    "h3": {
+      "gap": 2,
+      "train_rows": 154,
+      "leakage_free": true
+    },
+    "h6": {
+      "gap": 5,
+      "train_rows": 151,
+      "leakage_free": true
+    }
+  },
+  "counterfactual_checks": {
+    "h1": {
+      "perturb_origin_cutoff": 202307,
+      "n_pre_perturb_test_rows": 7,
+      "n_post_perturb_test_rows": 29,
+      "xgb_competitor_diff_before": 0.0,
+      "xgb_competitor_diff_after": 9640.1817,
+      "sarimax_exog_diff_before": 0.0,
+      "sarimax_exog_diff_after": 1498846.0501
+    },
+    "h3": {
+      "perturb_origin_cutoff": 202307,
+      "n_pre_perturb_test_rows": 9,
+      "n_post_perturb_test_rows": 27,
+      "xgb_competitor_diff_before": 0.0,
+      "xgb_competitor_diff_after": 9593.8063,
+      "sarimax_exog_diff_before": 0.0,
+      "sarimax_exog_diff_after": 256772.0073
+    },
+    "h6": {
+      "perturb_origin_cutoff": 202307,
+      "n_pre_perturb_test_rows": 12,
+      "n_post_perturb_test_rows": 24,
+      "xgb_competitor_diff_before": 0.0,
+      "xgb_competitor_diff_after": 9559.8777,
+      "sarimax_exog_diff_before": 0.0,
+      "sarimax_exog_diff_after": 17028.5235
+    }
+  },
+  "recursive_checks": {
+    "h1_direct_vs_recursive_max_diff": 0.0,
+    "sarimax_exog_max_param_drift": 0.0,
+    "counterfactual_checks": {
+      "h1": {
+        "xgb_competitor_diff_before": 0.0,
+        "xgb_competitor_diff_after": 9640.1817,
+        "sarimax_exog_diff_before": 0.0,
+        "sarimax_exog_diff_after": 1498846.0501
+      },
+      "h3": {
+        "xgb_competitor_diff_before": 0.0,
+        "xgb_competitor_diff_after": 9630.2794,
+        "sarimax_exog_diff_before": 0.0,
+        "sarimax_exog_diff_after": 2452083.3747
+      },
+      "h6": {
+        "xgb_competitor_diff_before": 0.0,
+        "xgb_competitor_diff_after": 9607.8063,
+        "sarimax_exog_diff_before": 0.0,
+        "sarimax_exog_diff_after": 2617757.132
+      }
+    }
+  }
+}
