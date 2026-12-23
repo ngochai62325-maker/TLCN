@@ -1,7 +1,7 @@
 # Danh mục dữ liệu tầng Silver (Nine-Source Data Catalog)
 
 Số liệu dưới đây là **chuẩn tham chiếu đã được kiểm chứng** trên bộ 21 file Raw đã pin trong [`config/local_raw_manifest.json`](../../config/local_raw_manifest.json) (cùng `data/raw/nso/metadata.txt`).
-Trên một stack `tlcn-local` mới khởi tạo (`0 DagRuns`), các bảng Bronze và Silver chỉ được tạo và nạp dữ liệu sau khi người dùng kích hoạt DAG trên Airflow UI theo [Hướng dẫn trình diễn (`demo_guide.md`)](demo_guide.md).
+Trên một stack `tlcn-local` mới khởi tạo (`0 DagRuns`), các bảng Bronze và Silver chỉ được tạo và nạp dữ liệu sau khi người dùng kích hoạt DAG trên Airflow UI theo [Hướng dẫn vận hành](../operations.md).
 
 Tất cả các bảng đích trong môi trường local nằm dưới namespace `iceberg.silver_local.`. Đặc tả schema và khóa nghiệp vụ được định nghĩa tại [`contracts/silver/`](../../contracts/silver/).
 

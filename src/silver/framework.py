@@ -8,7 +8,6 @@ from datetime import datetime, timezone
 import importlib
 import json
 import os
-from pathlib import Path
 from typing import Optional, Protocol, runtime_checkable
 import urllib.error
 import urllib.request

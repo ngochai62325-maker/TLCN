@@ -1,7 +1,6 @@
 """Trang 3: Sản xuất & Năng suất Lúa Toàn cầu (FAOSTAT `v_fao_production`)."""
 from __future__ import annotations
 
-import pandas as pd
 import plotly.express as px
 import streamlit as st
 

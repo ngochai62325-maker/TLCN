@@ -25,7 +25,7 @@ from forecasting.challenger_models import SARIMAX_EXOG_ORDERS
 from forecasting.mart import TRAIN_END
 from forecasting.metrics import compute_error_metrics
 from forecasting.multi_horizon import _sarimax_frozen_forecast, build_horizon_dataset
-from forecasting.xgboost_model import BASE_FEATURES, COMPETITOR_EXTRA_FEATURES, COMPETITOR_FEATURES
+from forecasting.xgboost_model import COMPETITOR_EXTRA_FEATURES, COMPETITOR_FEATURES
 
 DEFAULT_RAW_CSV = ROOT / "exports" / "forecast" / "gold_prices_monthly.csv"
 DEFAULT_MART_CSV = ROOT / "exports" / "forecast" / "forecasting_mart.csv"

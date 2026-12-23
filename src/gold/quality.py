@@ -10,7 +10,7 @@ try:
 except ImportError:
     DataFrame = F = T = None
 
-from gold.keys import fingerprint, key, spark_key
+from gold.keys import fingerprint, key
 from gold.spec import PRICE_UNITS
 
 AUDITS = (

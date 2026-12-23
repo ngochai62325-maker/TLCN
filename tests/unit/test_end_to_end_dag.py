@@ -157,16 +157,13 @@ def test_end_to_end_dag_chain_and_export_marts(monkeypatch, tmp_path):
     for prev, nxt in zip(expected, expected[1:]):
         assert nxt in dag.get_task(prev).downstream_task_ids
 
-    import analytics.powerbi as powerbi_mod
-    from jobs.forecasting import build_forecasting_mart, extract_gold_prices
+    from jobs.forecasting import extract_gold_prices
 
     fc_dir = tmp_path / "exports" / "forecast"
     fc_dir.mkdir(parents=True)
     raw_df = pd.DataFrame({"month_key": [202401], "wb_vn5_usd_t": [500.0]})
     mart_df = pd.DataFrame({"month_key": [202401], "split": ["test"], "y": [500.0]})
 
-    monkeypatch.setattr(powerbi_mod, "export_bundle", lambda root, **kw: (Path(root) / "b1", {"published_batch": "b" * 64, "outputs": {"fact_overview.csv": {"rows": 9}}}))
-    monkeypatch.setattr(powerbi_mod, "verify_bundle", lambda folder, **kw: {"status": "COMPLETE"})
     monkeypatch.setattr(extract_gold_prices, "extract_all", lambda out_dir=None, **kw: raw_df.to_csv(Path(out_dir) / "gold_prices_monthly.csv", index=False) or {"rows": 204})
 
     import forecasting.mart as mart_mod
@@ -178,15 +175,8 @@ def test_end_to_end_dag_chain_and_export_marts(monkeypatch, tmp_path):
 
     res_default = mod.run_export_marts(conf={}, root=tmp_path)
     assert res_default["status"] == "SUCCESS"
-    assert res_default["powerbi"] is None
     assert res_default["forecast_mart"]["dq19"]["dq19_status"] == "PASS"
     assert res_default["bi_serving_views"] == ["v_nso_provincial"]
-
-    res = mod.run_export_marts(conf={"export_powerbi": True, "verify_powerbi": False}, root=tmp_path)
-    assert res["status"] == "SUCCESS"
-    assert res["powerbi"]["rows"] == {"fact_overview.csv": 9}
-    assert res["forecast_mart"]["dq19"]["dq19_status"] == "PASS"
-    assert res["bi_serving_views"] == ["v_nso_provincial"]
 
 
 def test_run_forecasting_models_success_and_missing_ml_libs(monkeypatch, tmp_path):

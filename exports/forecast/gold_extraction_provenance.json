@@ -1,8 +1,8 @@
 {
-  "trino_url": "http://trino:8080",
-  "gold_batch": "37702372074210501f3449c7585f5f4b33f37279d47a8fc0bbc2dcda9c8a7351",
+  "trino_url": "http://127.0.0.1:18080",
+  "gold_batch": "e71b2c8fe140439bd856f06ab4d8c4e82438236f8f9236ff286e5339427c69d9",
   "snapshots": {
-    "fact_price_monthly": "6714296614734497160",
+    "fact_price_monthly": "6877956980376746336",
     "fact_usda_price_reference": "2946550301660417363"
   },
   "rows": 204,

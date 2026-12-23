@@ -7,7 +7,6 @@ Consolidates:
 """
 import csv
 from decimal import Decimal, localcontext
-import hashlib
 import json
 import re
 from dataclasses import dataclass

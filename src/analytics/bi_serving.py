@@ -4,14 +4,13 @@ Overview:
 =========
 Provides a unified, scalable, read-only SQL serving layer on top of the immutable
 `iceberg.gold_local` tables plus materialized Iceberg tables for 1-step, multi-horizon
-(1–6m Direct & Recursive), and 01–06/2026 forecast outputs. Both Power BI Desktop
-(via Power Query M `fnQueryTrino` calling `/v1/statement`) and DBeaver (via JDBC)
-query the exact same `iceberg.bi_serving` views and tables.
+(1–6m Direct & Recursive), and 01–06/2026 forecast outputs. Both the Dockerized
+Streamlit Dashboard (`serving/`) and DBeaver (via JDBC) query the exact same
+`iceberg.bi_serving` views and tables.
 """
 from __future__ import annotations
 
 import csv
-from decimal import Decimal
 import json
 import math
 from pathlib import Path

@@ -6,7 +6,6 @@ param(
         'tests/unit/test_silver_quality_engine.py',
         'tests/unit/test_silver_merge_engine.py',
         'tests/unit/test_silver_quarantine.py',
-        'tests/unit/test_nso_union_schema.py',
         'tests/unit/test_bronze_schema_preservation.py',
         'tests/unit/silver'
     )

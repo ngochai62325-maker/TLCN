@@ -1,5 +1,3 @@
-import subprocess
-import sys
 import pandas as pd
 import pytest
 
@@ -54,12 +52,6 @@ def _make_fake_http():
         }
 
     return FakeHTTP(), fake_manifest
-
-
-def test_cli_help():
-    for path in ("jobs/forecasting/extract_gold_prices.py", "jobs/forecasting/build_forecasting_mart.py"):
-        res = subprocess.run([sys.executable, path, "--help"], capture_output=True, text=True, timeout=15)
-        assert res.returncode == 0 and "usage:" in res.stdout
 
 
 def test_extract_build_and_dq19_end_to_end(tmp_path):

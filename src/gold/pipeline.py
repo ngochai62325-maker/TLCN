@@ -41,7 +41,6 @@ from gold.spec import (
     file_state,
 )
 from gold.views import (
-    SEMANTIC_VERSION,
     VIEW_NAMES,
     definitions,
     expected_schema,

@@ -16,7 +16,7 @@ from forecasting.challenger_models import (
     SARIMAX_EXOG_FEATURES,
     fit_and_rollout_sarimax_exog,
 )
-from forecasting.mart import TRAIN_END, check_dq19, load_series_from_mart, warmup_target
+from forecasting.mart import TRAIN_END, check_dq19, load_series_from_mart
 from forecasting.metrics import evaluate_predictions, validate_model_predictions
 from forecasting.sarima import rolling_backtest_sarima, run_sarima_pipeline, split_train_test
 from forecasting.summary import ALL_MODELS

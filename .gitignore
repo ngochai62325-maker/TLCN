@@ -38,22 +38,15 @@ Thumbs.db
 
 Bao_cao
 docs/*
-!docs/ingestion/
-!docs/bronze/
+!docs/architecture.md
+!docs/operations.md
 !docs/silver/
 !docs/gold/
-!docs/handoff/
-!docs/foundation/
-!docs/analytics/
-!docs/dashboard/
-!docs/powerbi/
+!docs/forecasting/
+docs/forecasting/FEATURE_SELECTION_*
+!docs/serving/
 
-# Local published-Gold extracts and manually authored Power BI reports
-exports/powerbi/
-*.abf
-*.pbip.bak
-powerbi/**/.pbi/localSettings.json
-
+# Local XML diagrams and raw scratch exports
 docx_tlcn.drawio.xml
 
 dfd_level_1.drawio.xml
@@ -61,9 +54,5 @@ dfd_level_1.drawio.xml
 dfd_level_0.drawio.xml
 
 data/raw/faostat/Trade_DetailedTradeMatrix_E_All_Data_(Normalized)/rice_trade_data.csv
-
-powerbi\HUONG_DAN_XAY_DUNG_POWERBI_v2.md
-
-Rice_Analytics_v2.pbix
 
 

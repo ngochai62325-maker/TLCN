@@ -22,7 +22,6 @@ from forecasting.sarima import grid_search_sarima, split_train_test
 from forecasting.summary import MODEL_STYLES, SHOCK_SPAN
 from forecasting.xgboost_model import (
     BASE_FEATURES,
-    COMPETITOR_EXTRA_FEATURES,
     COMPETITOR_FEATURES,
     RANDOM_STATE,
     _make_regressor,

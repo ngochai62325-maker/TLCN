@@ -1,4 +1,4 @@
-> Tài liệu quy tắc làm sạch và chuẩn hóa dữ liệu cho 9 nguồn Silver (`iceberg.silver_local.*`). Xem thêm [Tổng quan Silver](README.md), [Data Catalog](data_catalog.md) và [Đặc tả Schema](schemas.md).
+> Tài liệu quy tắc làm sạch và chuẩn hóa dữ liệu cho 9 nguồn Silver (`iceberg.silver_local.*`). Xem thêm [Kiến trúc Lakehouse](../architecture.md), [Data Catalog](data_catalog.md) và [Đặc tả Schema](schemas.md).
 
 # Data Cleaning & Transformation rules
 

@@ -7,15 +7,11 @@ from ingestion.core.config import ReadinessConfig, RetryConfig, SourceConfig
 from ingestion.core.enums import ArtifactFormat, LoadStrategy, SourceType
 
 RUNTIME_UNIT_FILES = {
-    "test_dag_structure.py",
-    "test_local_nine_dags.py",
     "test_silver_quarantine.py",
     "test_silver_merge_engine.py",
     "test_silver_quality_engine.py",
     "test_faostat_nso_transformers.py",
     "test_silver_transformers.py",
-    "test_usda_milling_rate.py",
-    "test_usda_psd_transformer.py",
 }
 
 

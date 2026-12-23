@@ -43,27 +43,11 @@ for p in (ROOT, ROOT / "src"):
 
 
 def run_export_marts(conf: dict | None = None, root: Path = ROOT) -> dict:
-    """Đồng bộ `iceberg.bi_serving` cho Streamlit, cập nhật forecasting_mart.csv + kiểm định DQ19 sau khi Gold xong (tùy chọn xuất CSV cũ)."""
+    """Đồng bộ `iceberg.bi_serving` cho Streamlit, cập nhật forecasting_mart.csv + kiểm định DQ19 sau khi Gold xong."""
     import pandas as pd
 
     conf = conf or {}
-    summary: dict = {"status": "SUCCESS", "powerbi": None, "forecast_mart": None}
-
-    if conf.get("export_powerbi", False):
-        from analytics.powerbi import export_bundle, verify_bundle
-
-        folder, manifest = export_bundle(Path(root) / "exports" / "powerbi")
-        verified = False
-        if conf.get("verify_powerbi", True) and (Path(folder) / "export_manifest.json").is_file():
-            verify_bundle(folder, verify_sql_provenance=False)
-            verified = True
-        summary["powerbi"] = {
-            "status": "DATA_MARTS_EXPORTED",
-            "bundle": str(folder),
-            "published_batch": manifest["published_batch"],
-            "verified": verified,
-            "rows": {name: info["rows"] for name, info in manifest["outputs"].items()},
-        }
+    summary: dict = {"status": "SUCCESS", "forecast_mart": None}
 
     if conf.get("export_forecast_mart", True):
         from analytics.client import trino_endpoint

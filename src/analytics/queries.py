@@ -13,7 +13,6 @@ Overview for Thesis Defense:
    - Returns the ready-to-run Trino SQL string and its SHA-256 provenance hash.
 """
 import hashlib
-import json
 import re
 from pathlib import Path
 from analytics import VERSION

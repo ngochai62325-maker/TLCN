@@ -1,7 +1,6 @@
 """Trang 6: Thương mại Song phương Việt Nam (`v_trade_vn_bilateral`)."""
 from __future__ import annotations
 
-import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
