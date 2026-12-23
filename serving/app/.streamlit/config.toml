@@ -10,3 +10,9 @@ gatherUsageStats = false
 
 [server]
 headless = true
+
+[client]
+showErrorDetails = "type"
+
+[logger]
+level = "info"

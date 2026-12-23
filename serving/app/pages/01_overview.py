@@ -39,12 +39,16 @@ c1, c2, c3, c4 = st.columns(4)
 c1.metric("Bảng bi_serving sẵn sàng", f"{ready_count}/{total_tables}", f"{total_rows:,} dòng".replace(",", "."))
 
 if nso is not None and not nso.empty:
-    latest_nso = nso.dropna(subset=["production_t"]).sort_values("year").iloc[-1]
-    c2.metric(
-        f"Sản lượng lúa VN ({int(latest_nso['year'])})",
-        fmt_num(latest_nso["production_t"] / 1e6, 2, " triệu tấn"),
-        "Nguồn: NSO V06.12",
-    )
+    valid_nso = nso.dropna(subset=["production_t"]).sort_values("year")
+    if not valid_nso.empty:
+        latest_nso = valid_nso.iloc[-1]
+        c2.metric(
+            f"Sản lượng lúa VN ({int(latest_nso['year'])})",
+            fmt_num(latest_nso["production_t"] / 1e6, 2, " triệu tấn"),
+            "Nguồn: NSO V06.12",
+        )
+    else:
+        c2.metric("Sản lượng lúa VN", "—")
 else:
     c2.metric("Sản lượng lúa VN", "—")
 

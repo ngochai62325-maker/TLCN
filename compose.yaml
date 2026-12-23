@@ -233,9 +233,13 @@ services:
       TRINO_SCHEMA: bi_serving
       TRINO_USER: tlcn_streamlit
       FORECAST_AUDIT_DIR: /data/forecast
+      SERVING_LOG_LEVEL: ${SERVING_LOG_LEVEL:-INFO}
+      SERVING_LOG_DIR: /var/log/tlcn-serving
+      SERVING_SHOW_ERROR_DETAILS: ${SERVING_SHOW_ERROR_DETAILS:-0}
     volumes:
       - ./serving/app:/app:ro
       - ./exports/forecast:/data/forecast:ro
+      - ./logs/serving:/var/log/tlcn-serving
     command:
       - streamlit
       - run

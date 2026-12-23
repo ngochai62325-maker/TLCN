@@ -6,11 +6,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 import json
+import logging
 from pathlib import Path
 import re
 from typing import Any
 
 import pandas as pd
+
+logger = logging.getLogger("tlcn_serving.services.db")
 
 try:
     from config import ServingConfig
@@ -134,7 +137,9 @@ def execute_query(conn: Any, sql: str, params: Sequence[Any] | None = None) -> p
     except ServingDataError:
         raise
     except Exception as exc:
-        raise _classify_error(exc) from exc
+        classified = _classify_error(exc)
+        logger.warning("Trino query failed (%s): %s | sql=%s", type(classified).__name__, exc, sql[:240])
+        raise classified from exc
     finally:
         if cur is not None:
             try:
@@ -175,7 +180,8 @@ def _read_json_safe(path: Path) -> dict[str, Any] | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else None
-    except (OSError, json.JSONDecodeError):
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.warning("Không đọc được file kiểm định DQ19 tại %s: %s", path, exc)
         return None
 
 

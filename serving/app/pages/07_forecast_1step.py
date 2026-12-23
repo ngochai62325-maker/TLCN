@@ -7,7 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ui.cache import cached_forecast_metrics_1step, cached_forecast_predictions_1step, run_safe_query
-from ui.components import MODEL_COLORS, PALETTE, fmt_num, render_download_csv, render_empty_notice, style_plotly
+from ui.components import MODEL_COLORS, PALETTE, fmt_num, render_download_csv, render_empty_notice, render_plotly_chart
 
 st.title("Dự báo Giá gạo 1-bước & So sánh Mô hình")
 st.caption("Nguồn: `forecast_predictions_1step` & `forecast_metrics_1step` (mục tiêu: `rice_viet_namese_5`, giai đoạn kiểm thử 2023–2025).")
@@ -75,8 +75,14 @@ if not p_sub.empty:
                 line=dict(color=MODEL_COLORS.get(m_name, PALETTE["slate"]), width=2, dash="dash"),
             )
         )
-    style_plotly(fig_line, "So sánh Giá thực tế vs Dự báo 1-bước (2023–2025)", "USD/tấn", "Tháng", height=420)
-    st.plotly_chart(fig_line, use_container_width=True)
+    render_plotly_chart(
+        fig_line,
+        "So sánh Giá thực tế vs Dự báo 1-bước (2023–2025)",
+        "USD/tấn",
+        "Tháng",
+        height=450,
+        title_max_chars=74,
+    )
 
 col_l, col_r = st.columns(2)
 with col_l:
@@ -90,9 +96,18 @@ with col_l:
         text_auto=".2f",
         labels={"model_label_vi": "Mô hình", metric_choice: metric_choice.upper()},
     )
-    fig_bar.update_layout(showlegend=False)
-    style_plotly(fig_bar, f"So sánh {metric_choice.upper()} — {sel_period_label}", metric_choice.upper(), "Mô hình", height=360, hovermode="x")
-    st.plotly_chart(fig_bar, use_container_width=True)
+    fig_bar.update_traces(cliponaxis=False)
+    render_plotly_chart(
+        fig_bar,
+        f"So sánh {metric_choice.upper()} — {sel_period_label}",
+        metric_choice.upper(),
+        "Mô hình",
+        height=400,
+        hovermode="x",
+        show_legend=False,
+        extra_top_margin=16,
+        title_max_chars=46,
+    )
 
 with col_r:
     if not p_sub.empty:
@@ -104,8 +119,14 @@ with col_r:
             labels={"month_date": "Tháng", "error_usd_t": "Sai số (Thực tế − Dự báo, USD/t)", "model_label_vi": "Mô hình"},
         )
         fig_err.add_hline(y=0, line_dash="dot", line_color="#64748B")
-        style_plotly(fig_err, "Diễn biến sai số dự báo theo tháng", "USD/tấn", "Tháng", height=360)
-        st.plotly_chart(fig_err, use_container_width=True)
+        render_plotly_chart(
+            fig_err,
+            "Diễn biến sai số dự báo theo tháng",
+            "USD/tấn",
+            "Tháng",
+            height=420,
+            title_max_chars=46,
+        )
     else:
         render_empty_notice("Chọn ít nhất một mô hình.")
 
