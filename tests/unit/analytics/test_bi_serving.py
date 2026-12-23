@@ -1,9 +1,7 @@
-"""Unit tests for Trino BI serving layer (`bi_serving.py`) and upgraded Power BI v2 (`M_v2`/`R_v2`)."""
+"""Unit tests for Trino BI serving layer (`bi_serving.py`)."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
-import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -12,18 +10,6 @@ for p in (ROOT, ROOT / "src"):
         sys.path.insert(0, str(p))
 
 from analytics import bi_serving  # noqa: E402
-
-M_DEF = ROOT / "powerbi" / "M_v2" / "definition"
-R_DEF = ROOT / "powerbi" / "R_v2" / "definition"
-
-TRINO_TABLES = (
-    "NSOAnnual", "NSOSeasonal", "NSOYield", "NSOProvincial",
-    "FAO", "SUA", "PSD", "WB", "USDAPrice", "VNQuote", "Trade",
-    "ForecastPredictions", "ForecastMetrics",
-    "ForecastMultiHorizon", "ForecastMultiHorizonMetrics",
-    "ForecastFuture2026", "ForecastDirectVsRecursive",
-)
-FIELD_PARAMS = ("ParamVNMetric", "ParamFAOMetric", "ParamTradeMetric")
 
 
 def test_view_definitions_are_read_only_and_complete():
@@ -129,101 +115,3 @@ def test_sync_all_with_real_exports_forecast_specs():
     assert counts["forecast_multi_horizon_metrics"] == 180
     assert counts["forecast_future_2026"] == 60
     assert counts["forecast_direct_vs_recursive"] == 90
-
-
-def test_m_v2_trino_model_and_field_parameters():
-    expr_text = (M_DEF / "expressions.tmdl").read_text(encoding="utf-8")
-    assert 'expression TrinoBaseUrl = "http://127.0.0.1:18080"' in expr_text
-    assert "expression fnQueryTrino =" in expr_text
-    assert "Uri.Parts" in expr_text
-    assert "ExportBaseUrl" not in expr_text
-    assert "File.Contents" not in expr_text
-
-    model_text = (M_DEF / "model.tmdl").read_text(encoding="utf-8")
-    for tname in (*TRINO_TABLES, *FIELD_PARAMS):
-        assert f"ref table {tname}" in model_text, f"Missing ref table {tname}"
-    assert '"TrinoBaseUrl"' in model_text
-    assert '"fnQueryTrino"' in model_text
-
-    for tname in TRINO_TABLES:
-        text = (M_DEF / "tables" / f"{tname}.tmdl").read_text(encoding="utf-8")
-        assert 'fnQueryTrino("SELECT ' in text, tname
-        assert "FROM iceberg.bi_serving." in text, tname
-        assert "ExportBaseUrl" not in text, tname
-        assert "File.Contents" not in text, tname
-
-    for fp in FIELD_PARAMS:
-        text = (M_DEF / "tables" / f"{fp}.tmdl").read_text(encoding="utf-8")
-        assert "extendedProperty ParameterMetadata =" in text, fp
-        assert '"version": 3' in text and '"kind": 2' in text, fp
-        assert "NAMEOF('KeyMeasures'[" in text, fp
-        assert "groupByColumn:" in text, fp
-
-    rels = (M_DEF / "relationships.tmdl").read_text(encoding="utf-8")
-    assert "fromColumn: NSOProvincial.year" in rels
-    assert "toColumn: CalendarYear.Year" in rels
-
-
-def test_r_v2_pages_bounds_measures_bookmarks_and_drillthrough():
-    # Collect all defined measures in KeyMeasures.tmdl
-    km_text = (M_DEF / "tables" / "KeyMeasures.tmdl").read_text(encoding="utf-8")
-    defined_measures = set(re.findall(r"^\tmeasure '([^']+)'\s*=", km_text, re.M))
-
-    pages_meta = json.loads((R_DEF / "pages" / "pages.json").read_text(encoding="utf-8"))
-    assert pages_meta["pageOrder"] == ["p01", "p02", "p03", "p04", "p05", "p06", "p07"]
-
-    # Check Drill-through page p07
-    p07 = json.loads((R_DEF / "pages" / "p07" / "page.json").read_text(encoding="utf-8"))
-    assert p07["type"] == "Drillthrough"
-    assert p07["visibility"] == "HiddenInViewMode"
-    assert p07["pageBinding"]["type"] == "Drillthrough"
-    assert p07["pageBinding"]["parameters"][0]["fieldExpr"]["Column"]["Property"] == "Year"
-
-    all_visuals_by_page: dict[str, set[str]] = {}
-    for pid in pages_meta["pageOrder"]:
-        pdir = R_DEF / "pages" / pid
-        json.loads((pdir / "page.json").read_text(encoding="utf-8"))
-        vmap: dict[str, dict] = {}
-        for vfile in (pdir / "visuals").rglob("visual.json"):
-            vj = json.loads(vfile.read_text(encoding="utf-8"))
-            vmap[vj["name"]] = vj
-            pos = vj["position"]
-            assert pos["x"] >= 0 and pos["y"] >= 0, f"{pid}/{vj['name']} negative pos"
-            assert pos["x"] + pos["width"] <= 1280, f"{pid}/{vj['name']} overflows right"
-            assert pos["y"] + pos["height"] <= 720, f"{pid}/{vj['name']} overflows bottom"
-
-            # Verify every referenced measure exists in KeyMeasures.tmdl
-            vtext = json.dumps(vj, ensure_ascii=False)
-            for mref in re.findall(r'"Entity": "KeyMeasures"\},\s*"Property": "([^"]+)"', vtext):
-                assert mref in defined_measures, f"{pid}/{vj['name']} references missing measure: {mref}"
-
-        all_visuals_by_page[pid] = set(vmap.keys())
-
-        # Check zero overlap among visible content visuals (excluding sidebar background shape & pg_header)
-        content_visible = [
-            v for v in vmap.values()
-            if not v.get("isHidden", False)
-            and v["name"] not in ("sb_bg", "sb_brand", "sb_nav", "sb_status")
-        ]
-        for i in range(len(content_visible)):
-            a = content_visible[i]["position"]
-            for j in range(i + 1, len(content_visible)):
-                b = content_visible[j]["position"]
-                overlap_x = min(a["x"] + a["width"], b["x"] + b["width"]) - max(a["x"], b["x"])
-                overlap_y = min(a["y"] + a["height"], b["y"] + b["height"]) - max(a["y"], b["y"])
-                assert not (overlap_x > 0 and overlap_y > 0), (
-                    f"{pid}: visible overlap between {content_visible[i]['name']} and {content_visible[j]['name']}"
-                )
-
-    # Check bookmarks metadata & target visual integrity
-    bm_dir = R_DEF / "bookmarks"
-    bm_meta = json.loads((bm_dir / "bookmarks.json").read_text(encoding="utf-8"))
-    assert len(bm_meta["items"]) == 10
-    for item in bm_meta["items"]:
-        bm_id = item["name"]
-        bm = json.loads((bm_dir / f"{bm_id}.bookmark.json").read_text(encoding="utf-8"))
-        assert bm["options"]["suppressData"] is True, bm_id
-        active_sec = bm["explorationState"]["activeSection"]
-        assert active_sec in all_visuals_by_page, bm_id
-        for target_v in bm["options"]["targetVisualNames"]:
-            assert target_v in all_visuals_by_page[active_sec], f"{bm_id} targets missing {target_v}"

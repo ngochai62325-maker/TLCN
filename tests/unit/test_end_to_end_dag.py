@@ -176,7 +176,13 @@ def test_end_to_end_dag_chain_and_export_marts(monkeypatch, tmp_path):
     import analytics.bi_serving as bi_serving_mod
     monkeypatch.setattr(bi_serving_mod, "sync_views", lambda trino_url=None: ["v_nso_provincial"])
 
-    res = mod.run_export_marts(conf={"verify_powerbi": False}, root=tmp_path)
+    res_default = mod.run_export_marts(conf={}, root=tmp_path)
+    assert res_default["status"] == "SUCCESS"
+    assert res_default["powerbi"] is None
+    assert res_default["forecast_mart"]["dq19"]["dq19_status"] == "PASS"
+    assert res_default["bi_serving_views"] == ["v_nso_provincial"]
+
+    res = mod.run_export_marts(conf={"export_powerbi": True, "verify_powerbi": False}, root=tmp_path)
     assert res["status"] == "SUCCESS"
     assert res["powerbi"]["rows"] == {"fact_overview.csv": 9}
     assert res["forecast_mart"]["dq19"]["dq19_status"] == "PASS"

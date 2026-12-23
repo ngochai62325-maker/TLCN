@@ -43,13 +43,13 @@ for p in (ROOT, ROOT / "src"):
 
 
 def run_export_marts(conf: dict | None = None, root: Path = ROOT) -> dict:
-    """Xuất bộ 11 CSV cho Power BI và cập nhật forecasting_mart.csv + kiểm định DQ19 sau khi Gold xong."""
+    """Đồng bộ `iceberg.bi_serving` cho Streamlit, cập nhật forecasting_mart.csv + kiểm định DQ19 sau khi Gold xong (tùy chọn xuất CSV cũ)."""
     import pandas as pd
 
     conf = conf or {}
     summary: dict = {"status": "SUCCESS", "powerbi": None, "forecast_mart": None}
 
-    if conf.get("export_powerbi", True):
+    if conf.get("export_powerbi", False):
         from analytics.powerbi import export_bundle, verify_bundle
 
         folder, manifest = export_bundle(Path(root) / "exports" / "powerbi")

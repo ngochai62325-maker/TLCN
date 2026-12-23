@@ -24,8 +24,8 @@ if not errorlevel 1 (
     echo Dang dong bo 6 bang Iceberg du bao len Trino iceberg.bi_serving ...
     "%PYTHON_EXE%" -m jobs.analytics.sync_bi_serving --forecasts-only --verify
 ) else (
-    echo [LUU Y] Trino chua bat tai http://127.0.0.1:18080. Khi chay Mo_Bao_Cao_PowerBI.bat he thong se tu dong bo.
+    echo [LUU Y] Trino chua bat tai http://127.0.0.1:18080. Hay chay Khoi_Dong_He_Thong.bat roi dong bo lai bang: python -m jobs.analytics.sync_bi_serving --forecasts-only --verify
 )
 echo.
-echo Ban co the mo Mo_Bao_Cao_PowerBI.bat va bam Refresh de xem tren Power BI.
+echo Ban co the mo Mo_Dashboard_Streamlit.bat de xem ket qua tren Streamlit tai http://127.0.0.1:8501.
 pause

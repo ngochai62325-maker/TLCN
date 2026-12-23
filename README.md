@@ -7,20 +7,25 @@ Gold MVP gồm **8 physical dimensions, 9 physical facts và 4 version-controlle
 
 **Gold G12: GOLD_MVP_COMPLETE.** Hai Gold DagRuns SUCCESS; đủ 17 tables, 9-source reconciliation, DQ01–18, bốn semantic queries, publication/consumer và formal physical NOOP 17/17 tables PASS. Giữ Trino 448/512 MiB. Chi tiết và giới hạn vận hành tại [Gold validation](docs/gold/VALIDATION.md).
 
-## Analytics và báo cáo local — 06/11/2026
+## Analytics và báo cáo local (Streamlit + Trino)
 
-**Streamlit Dashboard đã ngừng vĩnh viễn. Power BI Desktop Free là công cụ reporting hiện hành.** Bronze/Silver/Gold và sáu notebooks EDA được giữ; Python chỉ xuất CSV từ một published Gold batch qua Analytics allowlist/read gate. Không cần Power BI Pro hoặc cloud publication để tự dựng/lưu report local.
+**Tầng báo cáo hiện hành là Dashboard Streamlit đa trang chạy trong Docker (`serving/`), đọc trực tiếp từ 17 bảng/view đã đồng bộ trong `iceberg.bi_serving` qua Trino** (11 bảng phục vụ Gold `v_*` + 6 bảng dự báo `forecast_*`) và đọc báo cáo kiểm định DQ19 read-only từ `exports/forecast/`. Bronze/Silver/Gold và các notebooks EDA được giữ nguyên.
 
 ```powershell
-python -m jobs.analytics.export_powerbi
+# Đồng bộ lại toàn bộ 17 bảng iceberg.bi_serving từ Gold & exports/forecast/:
+python -m jobs.analytics.sync_bi_serving --verify
+
+# Khởi động dịch vụ Streamlit (profile serving, cổng 127.0.0.1:8501):
+docker compose --env-file .env.example --profile serving up -d serving
 ```
 
-**DATA_MARTS_POWERBI_COMPLETE (đã bỏ Trang 1 Tổng quan).** Tám subject marts/10 CSV nghiệp vụ (kèm `fact_overview.csv` trong bundle để đối soát manifest), năm trang report nghiệp vụ tiếng Việt (`p01`–`p05`), 14 bảng semantic model (gồm bảng thuần `KeyMeasures` chứa 169 measures) và 55 DAX checks trong `validation.dax`. Report thật đã Save As/mở lại tại `powerbi/TLCN_Rice_Analytics.pbix` (local, Git-ignored); mở bằng `Invoke-Item .\powerbi\TLCN_Rice_Analytics.pbix`. Source PBIP/TMDL/PBIR ở `powerbi/`. Dữ liệu là extract, không tự live refresh với Gold. [Cách dùng/refresh](docs/powerbi/REPORT_IMPLEMENTATION.md) · [Nghiệm thu](docs/powerbi/REPORT_VALIDATION.md) · [Mart design](docs/analytics/DATA_MART_DESIGN.md) · [EDA findings lịch sử](docs/analytics/EDA_FINDINGS.md).
+> Ghi chú: Nếu đã tạo file `.env`, thay `.env.example` bằng `.env`. Tầng xuất CSV cũ (`src/analytics/powerbi.py`, `jobs/analytics/export_powerbi.py`) đã tách khỏi luồng mặc định của DAG E2E (`export_powerbi=False`) nhưng vẫn giữ lại để bảo toàn 24 bài kiểm thử Gold publication fence.
 
 ## 1. Dịch vụ & Cổng Localhost
 
 | Dịch vụ | URL / Endpoint | Tài khoản mặc định (`.env.example`) | Ghi chú |
 |---|---|---|---|
+| **Streamlit Dashboard** | `http://127.0.0.1:8501` | Không mật khẩu (local) | Profile `serving`; 8 trang phân tích Gold, dự báo 1–6T & DQ19 đọc từ `iceberg.bi_serving` |
 | **Airflow UI** | `http://localhost:8085` | `AIRFLOW_ADMIN_USER=admin` / `AIRFLOW_ADMIN_PASSWORD=admin` | Bronze, Silver và Gold DAG; Gold manual và có admission gate |
 | **MinIO Console** | `http://localhost:9001` | `MINIO_ROOT_USER=minioadmin` / `MINIO_ROOT_PASSWORD=minioadmin123` | Bucket `warehouse`: Iceberg và Gold publication metadata; Raw giữ local |
 | **Trino Coordinator** | `http://localhost:18080` | Không mật khẩu (local header `X-Trino-User`) | Truy vấn SQL trực tiếp catalog `iceberg` |
@@ -54,30 +59,30 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/local_demo/reset.ps1
 
 ## 3. Quy trình cho người dùng cuối (1-Click, không cần gõ lệnh)
 
-Sau khi hệ thống đã chạy xong DAG `rice_lakehouse_end_to_end_pipeline` ([`dags/dag_end_to_end_pipeline.py`](dags/dag_end_to_end_pipeline.py)), toàn bộ dữ liệu phân tích và dự báo đã nằm sẵn trong `exports/powerbi/` và `exports/forecast/`.
+Sau khi hệ thống đã chạy xong DAG `rice_lakehouse_end_to_end_pipeline` ([`dags/dag_end_to_end_pipeline.py`](dags/dag_end_to_end_pipeline.py)), toàn bộ 17 bảng phân tích và dự báo đã được đồng bộ sẵn trong `iceberg.bi_serving` (và báo cáo DQ19 nằm tại `exports/forecast/`).
 
-### 3.1. Xem & cập nhật báo cáo Power BI (gồm cả Dự báo giá gạo)
+### 3.1. Xem Dashboard Streamlit (8 trang Gold, Dự báo 1–6T & DQ19)
 
-Người dùng cuối **không cần gõ lệnh**, không cần tìm thư mục hash hay sửa `ExportFolder`:
-
-1. Double-click file **[`Mo_Bao_Cao_PowerBI.bat`](Mo_Bao_Cao_PowerBI.bat)** ở thư mục gốc.
-   - Script tự kiểm tra nếu có dữ liệu giá gạo mới chưa dự báo thì tự chạy pipeline dự báo trên máy host.
-   - Tự bật máy chủ cục bộ (`http://127.0.0.1:18090` qua [`scripts/serve_powerbi.py`](scripts/serve_powerbi.py)) trỏ sẵn vào bản export mới nhất và tự mở [`powerbi/Rice_Analytics_v2.pbip`](powerbi/Rice_Analytics_v2.pbip).
-2. Trong Power BI Desktop, bấm nút **Refresh** (Làm mới) để nạp dữ liệu mới nhất cho cả 6 trang (`p01`–`p05` phân tích & `p06` Dự báo giá gạo), sau đó bấm **Save**.
+1. Đảm bảo stack Lakehouse (đặc biệt là Trino) đang chạy bằng **[`Khoi_Dong_He_Thong.bat`](Khoi_Dong_He_Thong.bat)**.
+2. Double-click file **[`Mo_Dashboard_Streamlit.bat`](Mo_Dashboard_Streamlit.bat)** ở thư mục gốc.
+   - Script tự kiểm tra Docker Desktop, chạy `docker compose --profile serving up -d serving`, đợi dịch vụ sẵn sàng và tự mở trình duyệt tới `http://127.0.0.1:8501`.
+3. Dashboard gồm 2 nhóm điều hướng với 8 trang tiếng Việt, bộ lọc dùng chung và nút tải CSV UTF-8-SIG trên các bảng chính.
 
 > **Các file 1-click khác ở thư mục gốc:** [`Khoi_Dong_He_Thong.bat`](Khoi_Dong_He_Thong.bat), [`Dung_He_Thong.bat`](Dung_He_Thong.bat), [`Chay_Du_Bao_Gia_Gao.bat`](Chay_Du_Bao_Gia_Gao.bat).
 
 ### 3.2. Lệnh thủ công dành cho Developer / Debug (tùy chọn)
 
-- Bật server Power BI thủ công: `python scripts/serve_powerbi.py --open`
-- Kiểm tra toàn vẹn bundle mới nhất:
+- Bật dịch vụ Streamlit thủ công:
   ```powershell
-  $bundle = (Get-ChildItem .\exports\powerbi -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
-  python -m jobs.analytics.export_powerbi --verify "$bundle"
+  docker compose --env-file .env.example --profile serving up -d serving
   ```
-- Chạy lại pipeline dự báo thủ công (5 mô hình **Naive → SARIMA → SARIMAX → XGBoost → tổng hợp & kiểm tra chéo DQ19**):
+- Đồng bộ lại toàn bộ 17 bảng `iceberg.bi_serving` (11 view Gold + 6 bảng dự báo) và kiểm tra số dòng:
   ```powershell
-  python -m jobs.forecasting.run_pipeline --from mart
+  python -m jobs.analytics.sync_bi_serving --verify
+  ```
+- Chạy lại pipeline dự báo thủ công (1-bước & đa bước 1–6T Direct/Recursive kèm kiểm định DQ19):
+  ```powershell
+  python -m jobs.forecasting.run_pipeline --from mart --with-multi-horizon
   ```
 - Xem chi tiết thêm trên Notebook: [`notebooks/forecasting/01_forecast_summary.ipynb`](notebooks/forecasting/01_forecast_summary.ipynb) và [`notebooks/forecasting/rice_price_forecasting_sarima.ipynb`](notebooks/forecasting/rice_price_forecasting_sarima.ipynb).
 
