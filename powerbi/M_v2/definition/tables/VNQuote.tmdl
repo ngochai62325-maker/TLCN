@@ -1,10 +1,10 @@
 table VNQuote
-	lineageTag: fdd0fe18-3055-4599-b137-4be640656936
+	lineageTag: 34fafdba-c79d-56eb-b180-2ad99371f7a8
 
 	column date
 		dataType: dateTime
 		formatString: yyyy-MM-dd
-		lineageTag: 948acd2c-b668-4e2c-9a88-7ecc9cf57857
+		lineageTag: 1276957d-f3ac-5236-bbbe-4badfad9cbe0
 		summarizeBy: none
 		sourceColumn: date
 
@@ -12,79 +12,79 @@ table VNQuote
 
 	column year
 		dataType: int64
-		lineageTag: 2f9a305b-044a-4b74-97d8-014f232fe837
+		lineageTag: 6c7e6424-4aa4-58a3-93cd-5a506ba256d8
 		summarizeBy: none
 		sourceColumn: year
 
 	column series_key
 		dataType: string
-		lineageTag: 08293094-05a8-47ad-aa73-d134f62544ff
+		lineageTag: 81691186-34c6-5cbd-86e2-231f471bf425
 		summarizeBy: none
 		sourceColumn: series_key
 
 	column market
 		dataType: string
-		lineageTag: 38ca40c5-81ab-4ba1-aff5-ef8c82ce1db5
+		lineageTag: 07112c52-c4a4-5c8d-bfbc-15af9ea10ac9
 		summarizeBy: none
 		sourceColumn: market
 
 	column commodity
 		dataType: string
-		lineageTag: 2367e440-dbb8-4a35-abb8-faa700d49b1a
+		lineageTag: f2d83526-d797-5c14-97ae-88adc853430e
 		summarizeBy: none
 		sourceColumn: commodity
 
 	column price_type
 		dataType: string
-		lineageTag: 15c08795-1e37-4d2f-a385-08d304ef0402
+		lineageTag: 044bf480-4c63-5269-8b15-5a856c443036
 		summarizeBy: none
 		sourceColumn: price_type
 
 	column unit
 		dataType: string
-		lineageTag: 51f4cd61-94db-4b3d-907b-fd7812d3b143
+		lineageTag: a480bc7a-8425-5156-9ce6-6cd9a81a9cab
 		summarizeBy: none
 		sourceColumn: unit
 
 	column currency
 		dataType: string
-		lineageTag: 566cf991-6427-4883-9488-db0c9fb679a9
+		lineageTag: cfcf2b04-95de-52a1-b5a7-69506cb8ecfd
 		summarizeBy: none
 		sourceColumn: currency
 
 	column information_source
 		dataType: string
-		lineageTag: 711d6c64-2549-4547-b7ee-4a6d353c65ad
+		lineageTag: df8a4998-f798-5b22-8e53-828491887f18
 		summarizeBy: none
 		sourceColumn: information_source
 
 	column price_vnd_kg
 		dataType: double
-		lineageTag: 0a281ef6-d6da-4e5f-b35a-04cff60f0422
+		lineageTag: 9cd0daf4-ed2e-5bd5-9009-694a149889aa
 		summarizeBy: none
 		sourceColumn: price_vnd_kg
 
 	column observation_present
 		dataType: boolean
-		lineageTag: 513b481e-39bb-4bc3-b737-e4bab542d4d5
+		lineageTag: 8cdc1fac-480d-5513-9330-adc56804e1b1
 		summarizeBy: none
 		sourceColumn: observation_present
 
 	column numeric_present
 		dataType: boolean
-		lineageTag: 3176c8f6-42ac-4e31-b7b5-d1614db39601
+		lineageTag: c2ca7325-4e95-531d-8eeb-6620a910f87c
 		summarizeBy: none
 		sourceColumn: numeric_present
 
 	column days_since_previous_quote
 		dataType: int64
-		lineageTag: af9aa1c8-05a0-450f-b9ea-99800ffae559
+		lineageTag: cc10bdc9-3fae-5ee3-9661-6f3bd58c6a7a
 		summarizeBy: none
 		sourceColumn: days_since_previous_quote
 
 	column series_label
 		dataType: string
-		lineageTag: 357e812f-a7f2-4482-9c7c-6bbe75bcaccd
+		lineageTag: 957f4077-f6f8-59d9-a017-2902cdd025dc
 		summarizeBy: none
 		sourceColumn: series_label
 
@@ -92,17 +92,10 @@ table VNQuote
 		mode: import
 		source =
 				let
-				    Raw = Csv.Document(Web.Contents(ExportBaseUrl, [RelativePath="vn_quote.csv"]), [Delimiter=",", Columns=13, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
-				    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),
-				    Checked = if Table.ColumnNames(Headers) = {"date", "year", "series_key", "market", "commodity", "price_type", "unit", "currency", "information_source", "price_vnd_kg", "observation_present", "numeric_present", "days_since_previous_quote"} then Headers else error "CSV schema mismatch",
-				    Missing = Table.ReplaceValue(Checked, "", null, Replacer.ReplaceValue, Table.ColumnNames(Checked)),
-				    Typed = Table.TransformColumnTypes(Missing, {{"date", type date}, {"year", Int64.Type}, {"series_key", type text}, {"market", type text}, {"commodity", type text}, {"price_type", type text}, {"unit", type text}, {"currency", type text}, {"information_source", type text}, {"price_vnd_kg", type number}, {"observation_present", type logical}, {"numeric_present", type logical}, {"days_since_previous_quote", Int64.Type}}, "en-US"),
-				    Manifest = Json.Document(Web.Contents(ExportBaseUrl, [RelativePath="export_manifest.json"])),
-				    Entry = Record.Field(Manifest[outputs], "vn_quote.csv"),
-				    Accepted = if Manifest[status] = "COMPLETE" and Manifest[format_version] = "powerbi-csv-2" and Table.RowCount(Typed) = Entry[rows] then Typed else error "Verify the immutable mart bundle before refresh",
-				    With_series_label = Table.AddColumn(Accepted, "series_label", each [commodity] & " · " & [price_type], type text)
+				    Raw = fnQueryTrino("SELECT date, year, series_key, market, commodity, price_type, unit, currency, information_source, price_vnd_kg, observation_present, numeric_present, days_since_previous_quote, series_label FROM iceberg.bi_serving.v_vn_quote"),
+				    Typed = Table.TransformColumnTypes(Raw, {{"date", type date}, {"year", Int64.Type}, {"series_key", type text}, {"market", type text}, {"commodity", type text}, {"price_type", type text}, {"unit", type text}, {"currency", type text}, {"information_source", type text}, {"price_vnd_kg", type number}, {"observation_present", type logical}, {"numeric_present", type logical}, {"days_since_previous_quote", Int64.Type}, {"series_label", type text}}, "en-US")
 				in
-				    With_series_label
+				    Typed
 
 	annotation PBI_ResultType = Table
 

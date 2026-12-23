@@ -1,0 +1,608 @@
+{
+  "wb_vs_usda_vn5_redundancy": {
+    "n_months_2010_2025": 192,
+    "pearson_r_wb_vs_usda_vn5": 0.973079,
+    "mean_abs_diff_usd_t": 14.1344
+  },
+  "seasonal_profile_train_2010_2022": [
+    {
+      "month_of_year": 1,
+      "n_years": 13,
+      "mean_y_usd_t": 409.43,
+      "mean_delta_usd_t": -12.91,
+      "std_delta_usd_t": 19.94
+    },
+    {
+      "month_of_year": 2,
+      "n_years": 13,
+      "mean_y_usd_t": 398.47,
+      "mean_delta_usd_t": -10.96,
+      "std_delta_usd_t": 20.42
+    },
+    {
+      "month_of_year": 3,
+      "n_years": 13,
+      "mean_y_usd_t": 395.78,
+      "mean_delta_usd_t": -2.68,
+      "std_delta_usd_t": 14.29
+    },
+    {
+      "month_of_year": 4,
+      "n_years": 13,
+      "mean_y_usd_t": 398.44,
+      "mean_delta_usd_t": 2.66,
+      "std_delta_usd_t": 14.97
+    },
+    {
+      "month_of_year": 5,
+      "n_years": 13,
+      "mean_y_usd_t": 401.92,
+      "mean_delta_usd_t": 3.47,
+      "std_delta_usd_t": 11.56
+    },
+    {
+      "month_of_year": 6,
+      "n_years": 13,
+      "mean_y_usd_t": 403.99,
+      "mean_delta_usd_t": 2.07,
+      "std_delta_usd_t": 11.95
+    },
+    {
+      "month_of_year": 7,
+      "n_years": 13,
+      "mean_y_usd_t": 406.21,
+      "mean_delta_usd_t": 2.22,
+      "std_delta_usd_t": 19.55
+    },
+    {
+      "month_of_year": 8,
+      "n_years": 13,
+      "mean_y_usd_t": 409.68,
+      "mean_delta_usd_t": 3.47,
+      "std_delta_usd_t": 30.66
+    },
+    {
+      "month_of_year": 9,
+      "n_years": 13,
+      "mean_y_usd_t": 408.25,
+      "mean_delta_usd_t": -1.44,
+      "std_delta_usd_t": 18.06
+    },
+    {
+      "month_of_year": 10,
+      "n_years": 13,
+      "mean_y_usd_t": 412.96,
+      "mean_delta_usd_t": 4.72,
+      "std_delta_usd_t": 13.79
+    },
+    {
+      "month_of_year": 11,
+      "n_years": 13,
+      "mean_y_usd_t": 418.44,
+      "mean_delta_usd_t": 5.47,
+      "std_delta_usd_t": 12.2
+    },
+    {
+      "month_of_year": 12,
+      "n_years": 13,
+      "mean_y_usd_t": 414.84,
+      "mean_delta_usd_t": -3.6,
+      "std_delta_usd_t": 26.44
+    }
+  ],
+  "granger_significant_lags": [
+    {
+      "predictor": "thai5",
+      "raw_column": "usda_thai5_usd_t",
+      "lag": 1,
+      "n_obs": 155,
+      "f_stat": 6.095,
+      "p_value": 0.014671,
+      "significant_5pct": true,
+      "significant_10pct": true
+    },
+    {
+      "predictor": "thai5",
+      "raw_column": "usda_thai5_usd_t",
+      "lag": 2,
+      "n_obs": 155,
+      "f_stat": 3.8957,
+      "p_value": 0.022446,
+      "significant_5pct": true,
+      "significant_10pct": true
+    },
+    {
+      "predictor": "thai5",
+      "raw_column": "usda_thai5_usd_t",
+      "lag": 3,
+      "n_obs": 155,
+      "f_stat": 2.8198,
+      "p_value": 0.041119,
+      "significant_5pct": true,
+      "significant_10pct": true
+    },
+    {
+      "predictor": "thai5",
+      "raw_column": "usda_thai5_usd_t",
+      "lag": 4,
+      "n_obs": 155,
+      "f_stat": 2.5567,
+      "p_value": 0.041376,
+      "significant_5pct": true,
+      "significant_10pct": true
+    },
+    {
+      "predictor": "thai5",
+      "raw_column": "usda_thai5_usd_t",
+      "lag": 6,
+      "n_obs": 155,
+      "f_stat": 2.2341,
+      "p_value": 0.043513,
+      "significant_5pct": true,
+      "significant_10pct": true
+    },
+    {
+      "predictor": "pak5",
+      "raw_column": "usda_pak5_usd_t",
+      "lag": 1,
+      "n_obs": 153,
+      "f_stat": 6.9642,
+      "p_value": 0.0092,
+      "significant_5pct": true,
+      "significant_10pct": true
+    },
+    {
+      "predictor": "pak5",
+      "raw_column": "usda_pak5_usd_t",
+      "lag": 2,
+      "n_obs": 153,
+      "f_stat": 5.5593,
+      "p_value": 0.004712,
+      "significant_5pct": true,
+      "significant_10pct": true
+    },
+    {
+      "predictor": "pak5",
+      "raw_column": "usda_pak5_usd_t",
+      "lag": 3,
+      "n_obs": 153,
+      "f_stat": 4.2731,
+      "p_value": 0.006366,
+      "significant_5pct": true,
+      "significant_10pct": true
+    },
+    {
+      "predictor": "pak5",
+      "raw_column": "usda_pak5_usd_t",
+      "lag": 4,
+      "n_obs": 153,
+      "f_stat": 4.0184,
+      "p_value": 0.004076,
+      "significant_5pct": true,
+      "significant_10pct": true
+    },
+    {
+      "predictor": "pak5",
+      "raw_column": "usda_pak5_usd_t",
+      "lag": 5,
+      "n_obs": 153,
+      "f_stat": 3.0699,
+      "p_value": 0.011695,
+      "significant_5pct": true,
+      "significant_10pct": true
+    },
+    {
+      "predictor": "pak5",
+      "raw_column": "usda_pak5_usd_t",
+      "lag": 6,
+      "n_obs": 153,
+      "f_stat": 2.5106,
+      "p_value": 0.02466,
+      "significant_5pct": true,
+      "significant_10pct": true
+    }
+  ],
+  "vif_sarimax_exog_3": [
+    {
+      "feature_set": "sarimax_exog_3",
+      "n_features": 3,
+      "feature": "thai5_lag_1",
+      "vif": 3.205,
+      "high_collinearity_vif_gt_10": false
+    },
+    {
+      "feature_set": "sarimax_exog_3",
+      "n_features": 3,
+      "feature": "pak5_lag_1",
+      "vif": 2.974,
+      "high_collinearity_vif_gt_10": false
+    },
+    {
+      "feature_set": "sarimax_exog_3",
+      "n_features": 3,
+      "feature": "india_parb_lag_1",
+      "vif": 1.806,
+      "high_collinearity_vif_gt_10": false
+    }
+  ],
+  "vif_full_20_high_collinearity_count": 9,
+  "sarimax_ablation": [
+    {
+      "horizon": 1,
+      "variant": "sarima_univariate",
+      "n_exog": 0,
+      "exog_features": "(none)",
+      "best_order": "[2, 1, 1]",
+      "n_params": 4,
+      "train_aic": -567.06,
+      "train_bic": -554.94,
+      "test_mae_2023_2025": 14.2891,
+      "test_rmse_2023_2025": 18.4897,
+      "test_mape_2023_2025": 2.9757,
+      "test_mae_2023": 19.5833
+    },
+    {
+      "horizon": 1,
+      "variant": "sarimax_costs_only",
+      "n_exog": 2,
+      "exog_features": "urea_lag_1,crude_oil_lag_1",
+      "best_order": "[2, 1, 1]",
+      "n_params": 6,
+      "train_aic": -565.18,
+      "train_bic": -546.99,
+      "test_mae_2023_2025": 14.6876,
+      "test_rmse_2023_2025": 18.7907,
+      "test_mape_2023_2025": 3.0417,
+      "test_mae_2023": 20.1027
+    },
+    {
+      "horizon": 1,
+      "variant": "sarimax_competitors_3",
+      "n_exog": 3,
+      "exog_features": "thai5_lag_1,pak5_lag_1,india_parb_lag_1",
+      "best_order": "[1, 1, 0]",
+      "n_params": 5,
+      "train_aic": -571.94,
+      "train_bic": -556.75,
+      "test_mae_2023_2025": 11.2085,
+      "test_rmse_2023_2025": 14.9603,
+      "test_mape_2023_2025": 2.2391,
+      "test_mae_2023": 14.0573
+    },
+    {
+      "horizon": 1,
+      "variant": "sarimax_comp_plus_costs_5",
+      "n_exog": 5,
+      "exog_features": "thai5_lag_1,pak5_lag_1,india_parb_lag_1,urea_lag_1,crude_oil_lag_1",
+      "best_order": "[2, 1, 1]",
+      "n_params": 9,
+      "train_aic": -569.6,
+      "train_bic": -542.33,
+      "test_mae_2023_2025": 11.9877,
+      "test_rmse_2023_2025": 16.6803,
+      "test_mape_2023_2025": 2.463,
+      "test_mae_2023": 16.6425
+    },
+    {
+      "horizon": 1,
+      "variant": "sarimax_comp_plus_spreads_5",
+      "n_exog": 5,
+      "exog_features": "thai5_lag_1,pak5_lag_1,india_parb_lag_1,spread_vn_thai_lag_1,spread_vn_india_lag_1",
+      "best_order": "[2, 1, 1]",
+      "n_params": 9,
+      "train_aic": -579.41,
+      "train_bic": -552.14,
+      "test_mae_2023_2025": 10.4573,
+      "test_rmse_2023_2025": 13.4842,
+      "test_mape_2023_2025": 2.0975,
+      "test_mae_2023": 13.6218
+    },
+    {
+      "horizon": 3,
+      "variant": "sarima_univariate",
+      "n_exog": 0,
+      "exog_features": "(none)",
+      "best_order": "[0, 1, 1]",
+      "n_params": 2,
+      "train_aic": -557.36,
+      "train_bic": -551.33,
+      "test_mae_2023_2025": 35.9126,
+      "test_rmse_2023_2025": 47.6937,
+      "test_mape_2023_2025": 7.3623,
+      "test_mae_2023": 45.4867
+    },
+    {
+      "horizon": 3,
+      "variant": "sarimax_costs_only",
+      "n_exog": 2,
+      "exog_features": "urea_lag_1,crude_oil_lag_1",
+      "best_order": "[2, 1, 1]",
+      "n_params": 6,
+      "train_aic": -556.3,
+      "train_bic": -538.2,
+      "test_mae_2023_2025": 44.136,
+      "test_rmse_2023_2025": 56.1411,
+      "test_mape_2023_2025": 9.4143,
+      "test_mae_2023": 57.2937
+    },
+    {
+      "horizon": 3,
+      "variant": "sarimax_competitors_3",
+      "n_exog": 3,
+      "exog_features": "thai5_lag_1,pak5_lag_1,india_parb_lag_1",
+      "best_order": "[1, 1, 0]",
+      "n_params": 5,
+      "train_aic": -560.09,
+      "train_bic": -544.97,
+      "test_mae_2023_2025": 36.6908,
+      "test_rmse_2023_2025": 48.8509,
+      "test_mape_2023_2025": 7.5623,
+      "test_mae_2023": 44.9342
+    },
+    {
+      "horizon": 3,
+      "variant": "sarimax_comp_plus_costs_5",
+      "n_exog": 5,
+      "exog_features": "thai5_lag_1,pak5_lag_1,india_parb_lag_1,urea_lag_1,crude_oil_lag_1",
+      "best_order": "[1, 1, 0]",
+      "n_params": 7,
+      "train_aic": -556.74,
+      "train_bic": -535.57,
+      "test_mae_2023_2025": 37.0719,
+      "test_rmse_2023_2025": 49.1389,
+      "test_mape_2023_2025": 7.6152,
+      "test_mae_2023": 45.0587
+    },
+    {
+      "horizon": 3,
+      "variant": "sarimax_comp_plus_spreads_5",
+      "n_exog": 5,
+      "exog_features": "thai5_lag_1,pak5_lag_1,india_parb_lag_1,spread_vn_thai_lag_1,spread_vn_india_lag_1",
+      "best_order": "[1, 1, 0]",
+      "n_params": 7,
+      "train_aic": -557.34,
+      "train_bic": -536.17,
+      "test_mae_2023_2025": 37.3124,
+      "test_rmse_2023_2025": 49.8225,
+      "test_mape_2023_2025": 7.7094,
+      "test_mae_2023": 46.8916
+    },
+    {
+      "horizon": 6,
+      "variant": "sarima_univariate",
+      "n_exog": 0,
+      "exog_features": "(none)",
+      "best_order": "[2, 1, 0]",
+      "n_params": 3,
+      "train_aic": -564.82,
+      "train_bic": -555.83,
+      "test_mae_2023_2025": 74.7086,
+      "test_rmse_2023_2025": 87.7266,
+      "test_mape_2023_2025": 15.5278,
+      "test_mae_2023": 85.7174
+    },
+    {
+      "horizon": 6,
+      "variant": "sarimax_costs_only",
+      "n_exog": 2,
+      "exog_features": "urea_lag_1,crude_oil_lag_1",
+      "best_order": "[2, 1, 0]",
+      "n_params": 5,
+      "train_aic": -562.41,
+      "train_bic": -547.42,
+      "test_mae_2023_2025": 72.8234,
+      "test_rmse_2023_2025": 85.5772,
+      "test_mape_2023_2025": 15.1328,
+      "test_mae_2023": 81.4225
+    },
+    {
+      "horizon": 6,
+      "variant": "sarimax_competitors_3",
+      "n_exog": 3,
+      "exog_features": "thai5_lag_1,pak5_lag_1,india_parb_lag_1",
+      "best_order": "[2, 1, 0]",
+      "n_params": 6,
+      "train_aic": -566.81,
+      "train_bic": -548.83,
+      "test_mae_2023_2025": 72.572,
+      "test_rmse_2023_2025": 86.01,
+      "test_mape_2023_2025": 15.1557,
+      "test_mae_2023": 80.7064
+    },
+    {
+      "horizon": 6,
+      "variant": "sarimax_comp_plus_costs_5",
+      "n_exog": 5,
+      "exog_features": "thai5_lag_1,pak5_lag_1,india_parb_lag_1,urea_lag_1,crude_oil_lag_1",
+      "best_order": "[0, 1, 1]",
+      "n_params": 7,
+      "train_aic": -563.87,
+      "train_bic": -542.89,
+      "test_mae_2023_2025": 69.8056,
+      "test_rmse_2023_2025": 83.1299,
+      "test_mape_2023_2025": 14.5488,
+      "test_mae_2023": 75.8302
+    },
+    {
+      "horizon": 6,
+      "variant": "sarimax_comp_plus_spreads_5",
+      "n_exog": 5,
+      "exog_features": "thai5_lag_1,pak5_lag_1,india_parb_lag_1,spread_vn_thai_lag_1,spread_vn_india_lag_1",
+      "best_order": "[2, 1, 0]",
+      "n_params": 8,
+      "train_aic": -563.15,
+      "train_bic": -539.17,
+      "test_mae_2023_2025": 73.3696,
+      "test_rmse_2023_2025": 86.9795,
+      "test_mape_2023_2025": 15.3648,
+      "test_mae_2023": 81.5711
+    }
+  ],
+  "multi_horizon_2023_2025_h1_h3_h6": [
+    {
+      "horizon": 1,
+      "model_name": "naive",
+      "eval_period": "2023-2025",
+      "n_months": 36,
+      "mae": 14.7094,
+      "rmse": 20.1049,
+      "mape": 3.0078,
+      "smape": 2.9903,
+      "mase_vs_naive_h": 1.0
+    },
+    {
+      "horizon": 1,
+      "model_name": "sarima",
+      "eval_period": "2023-2025",
+      "n_months": 36,
+      "mae": 14.2891,
+      "rmse": 18.4897,
+      "mape": 2.9757,
+      "smape": 2.9737,
+      "mase_vs_naive_h": 0.9714
+    },
+    {
+      "horizon": 1,
+      "model_name": "xgb_base",
+      "eval_period": "2023-2025",
+      "n_months": 36,
+      "mae": 15.6603,
+      "rmse": 21.5661,
+      "mape": 3.1514,
+      "smape": 3.1898,
+      "mase_vs_naive_h": 1.0646
+    },
+    {
+      "horizon": 1,
+      "model_name": "xgb_competitor",
+      "eval_period": "2023-2025",
+      "n_months": 36,
+      "mae": 12.4959,
+      "rmse": 18.1833,
+      "mape": 2.5123,
+      "smape": 2.5251,
+      "mase_vs_naive_h": 0.8495
+    },
+    {
+      "horizon": 1,
+      "model_name": "sarimax_exog",
+      "eval_period": "2023-2025",
+      "n_months": 36,
+      "mae": 11.2085,
+      "rmse": 14.9603,
+      "mape": 2.2391,
+      "smape": 2.2331,
+      "mase_vs_naive_h": 0.762
+    },
+    {
+      "horizon": 3,
+      "model_name": "naive",
+      "eval_period": "2023-2025",
+      "n_months": 36,
+      "mae": 39.8803,
+      "rmse": 51.3988,
+      "mape": 8.1777,
+      "smape": 8.0135,
+      "mase_vs_naive_h": 1.0
+    },
+    {
+      "horizon": 3,
+      "model_name": "sarima",
+      "eval_period": "2023-2025",
+      "n_months": 36,
+      "mae": 44.4304,
+      "rmse": 56.0874,
+      "mape": 9.431,
+      "smape": 9.3373,
+      "mase_vs_naive_h": 1.1141
+    },
+    {
+      "horizon": 3,
+      "model_name": "xgb_base",
+      "eval_period": "2023-2025",
+      "n_months": 36,
+      "mae": 39.5337,
+      "rmse": 51.6059,
+      "mape": 7.9829,
+      "smape": 8.197,
+      "mase_vs_naive_h": 0.9913
+    },
+    {
+      "horizon": 3,
+      "model_name": "xgb_competitor",
+      "eval_period": "2023-2025",
+      "n_months": 36,
+      "mae": 37.9701,
+      "rmse": 51.6135,
+      "mape": 7.5808,
+      "smape": 7.7549,
+      "mase_vs_naive_h": 0.9521
+    },
+    {
+      "horizon": 3,
+      "model_name": "sarimax_exog",
+      "eval_period": "2023-2025",
+      "n_months": 36,
+      "mae": 36.6908,
+      "rmse": 48.8509,
+      "mape": 7.5623,
+      "smape": 7.3817,
+      "mase_vs_naive_h": 0.92
+    },
+    {
+      "horizon": 6,
+      "model_name": "naive",
+      "eval_period": "2023-2025",
+      "n_months": 36,
+      "mae": 76.8108,
+      "rmse": 89.7039,
+      "mape": 15.9707,
+      "smape": 15.5196,
+      "mase_vs_naive_h": 1.0
+    },
+    {
+      "horizon": 6,
+      "model_name": "sarima",
+      "eval_period": "2023-2025",
+      "n_months": 36,
+      "mae": 84.0972,
+      "rmse": 98.8302,
+      "mape": 17.8718,
+      "smape": 17.6413,
+      "mase_vs_naive_h": 1.0949
+    },
+    {
+      "horizon": 6,
+      "model_name": "xgb_base",
+      "eval_period": "2023-2025",
+      "n_months": 36,
+      "mae": 67.4159,
+      "rmse": 87.145,
+      "mape": 13.5172,
+      "smape": 14.2287,
+      "mase_vs_naive_h": 0.8777
+    },
+    {
+      "horizon": 6,
+      "model_name": "xgb_competitor",
+      "eval_period": "2023-2025",
+      "n_months": 36,
+      "mae": 65.5535,
+      "rmse": 86.8789,
+      "mape": 13.077,
+      "smape": 13.7699,
+      "mase_vs_naive_h": 0.8534
+    },
+    {
+      "horizon": 6,
+      "model_name": "sarimax_exog",
+      "eval_period": "2023-2025",
+      "n_months": 36,
+      "mae": 72.572,
+      "rmse": 86.01,
+      "mape": 15.1557,
+      "smape": 14.7237,
+      "mase_vs_naive_h": 0.9448
+    }
+  ]
+}

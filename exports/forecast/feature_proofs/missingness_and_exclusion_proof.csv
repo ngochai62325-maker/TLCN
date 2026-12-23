@@ -1,0 +1,9 @@
+raw_column,warmup_2009_missing_n,warmup_2009_missing_pct,train_2010_2022_missing_n,train_2010_2022_missing_pct,test_2023_2025_missing_n,test_2023_2025_missing_pct,india_ban_202307_202408_missing_n,india_ban_202307_202408_missing_pct,all_2010_2025_missing_n,all_2010_2025_missing_pct
+wb_vn5_usd_t,1,8.33,0,0.0,0,0.0,0,0.0,0,0.0
+wb_urea_usd_t,0,0.0,0,0.0,0,0.0,0,0.0,0,0.0
+wb_crude_oil_usd_bbl,0,0.0,0,0.0,0,0.0,0,0.0,0,0.0
+usda_vn5_usd_t,1,8.33,0,0.0,0,0.0,0,0.0,0,0.0
+usda_thai5_usd_t,0,0.0,0,0.0,0,0.0,0,0.0,0,0.0
+usda_india_broken5_usd_t,12,100.0,16,10.26,13,36.11,13,92.86,29,15.1
+usda_india_parb5_usd_t,12,100.0,19,12.18,0,0.0,0,0.0,19,9.9
+usda_pak5_usd_t,0,0.0,1,0.64,0,0.0,0,0.0,1,0.52

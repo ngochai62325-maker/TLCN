@@ -1,4 +1,4 @@
 model_name,feature,feature_group,native_signal,native_share_pct,perm_train_rmse_mean,perm_train_rmse_std,perm_test_rmse_mean,perm_test_rmse_std
-sarimax_exog,thai5_lag_1,competitor,0.024119,47.2938,0.0,0.0,0.0,0.0
-sarimax_exog,pak5_lag_1,competitor,0.016782,32.9066,0.0,0.0,0.0,0.0
+sarimax_exog,thai5_lag_1,competitor,0.024119,47.2937,0.0,0.0,0.0,0.0
+sarimax_exog,pak5_lag_1,competitor,0.016782,32.9067,0.0,0.0,0.0,0.0
 sarimax_exog,india_parb_lag_1,competitor,0.010097,19.7996,0.0,0.0,0.0,0.0

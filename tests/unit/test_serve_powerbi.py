@@ -116,42 +116,119 @@ class ServePowerBITests(unittest.TestCase):
                 server.server_close()
                 thread.join(timeout=5)
 
-    def test_m_v2_tmdl_uses_export_base_url_and_web_contents(self):
+    def test_m_v2_tmdl_uses_trino_rest_api(self):
         m_v2 = ROOT / "powerbi" / "M_v2" / "definition"
         expr_text = (m_v2 / "expressions.tmdl").read_text(encoding="utf-8")
-        self.assertIn('expression ExportBaseUrl = "http://127.0.0.1:18090"', expr_text)
+        self.assertIn('expression TrinoBaseUrl = "http://127.0.0.1:18080"', expr_text)
+        self.assertIn("expression fnQueryTrino =", expr_text)
+        self.assertNotIn("ExportBaseUrl", expr_text)
         self.assertNotIn("ExportFolder", expr_text)
         self.assertNotIn("C:\\", expr_text)
 
         model_text = (m_v2 / "model.tmdl").read_text(encoding="utf-8")
-        self.assertIn('"ExportBaseUrl"', model_text)
+        self.assertIn('"TrinoBaseUrl"', model_text)
+        self.assertIn('"fnQueryTrino"', model_text)
         self.assertNotIn('"ExportFolder"', model_text)
 
-        for tmdl_name, csv_name in TABLE_FILES.items():
+        for tmdl_name in TABLE_FILES:
             text = (m_v2 / "tables" / tmdl_name).read_text(encoding="utf-8")
-            self.assertIn(f'Web.Contents(ExportBaseUrl, [RelativePath="{csv_name}"])', text)
-            self.assertIn('Web.Contents(ExportBaseUrl, [RelativePath="export_manifest.json"])', text)
+            self.assertIn("fnQueryTrino(", text)
+            self.assertIn("iceberg.bi_serving.", text)
             self.assertNotIn("File.Contents", text)
             self.assertNotIn("ExportFolder", text)
             self.assertNotIn("C:\\", text)
 
-        forecast_tables = {
-            "ForecastPredictions.tmdl": "forecast/forecast_predictions.csv",
-            "ForecastMetrics.tmdl": "forecast/forecast_metrics.csv",
-        }
-        for tmdl_name, rel_path in forecast_tables.items():
+        for tmdl_name in ("ForecastPredictions.tmdl", "ForecastMetrics.tmdl"):
             text = (m_v2 / "tables" / tmdl_name).read_text(encoding="utf-8")
-            self.assertIn(f'Web.Contents(ExportBaseUrl, [RelativePath="{rel_path}"])', text)
+            self.assertIn("fnQueryTrino(", text)
+            self.assertIn("iceberg.bi_serving.", text)
             self.assertNotIn("File.Contents", text)
             self.assertNotIn("C:\\", text)
 
         r_v2 = ROOT / "powerbi" / "R_v2" / "definition" / "pages"
         pages_meta = json.loads((r_v2 / "pages.json").read_text(encoding="utf-8"))
         self.assertIn("p06", pages_meta["pageOrder"])
-        p06_dir = r_v2 / "p06"
-        self.assertTrue((p06_dir / "page.json").is_file())
-        for json_file in p06_dir.rglob("*.json"):
-            json.loads(json_file.read_text(encoding="utf-8"))
+        self.assertIn("p07", pages_meta["pageOrder"])
+        for page_id in ("p06", "p07"):
+            p_dir = r_v2 / page_id
+            self.assertTrue((p_dir / "page.json").is_file())
+            for json_file in p_dir.rglob("*.json"):
+                json.loads(json_file.read_text(encoding="utf-8"))
+
+    def test_r_v2_bookmarks_and_topn_filters_valid(self):
+        r_def = ROOT / "powerbi" / "R_v2" / "definition"
+        bm_files = sorted((r_def / "bookmarks").glob("*.bookmark.json"))
+        self.assertEqual(len(bm_files), 10)
+        for bm_file in bm_files:
+            bm = json.loads(bm_file.read_text(encoding="utf-8"))
+            self.assertEqual(bm["explorationState"]["version"], "1.0")
+            for section in bm["explorationState"]["sections"].values():
+                for v_name, vc in section["visualContainers"].items():
+                    sv = vc.get("singleVisual", {})
+                    if "display" in sv:
+                        self.assertEqual(
+                            sv["display"].get("mode"),
+                            "hidden",
+                            f"{bm_file.name}: {v_name} has invalid display.mode",
+                        )
+
+        topn_count = 0
+        for v_file in sorted((r_def / "pages").rglob("visual.json")):
+            vis = json.loads(v_file.read_text(encoding="utf-8"))
+            for flt in vis.get("filterConfig", {}).get("filters", []):
+                where = flt.get("filter", {}).get("Where", [])
+                for clause in where:
+                    cond = clause.get("Condition", {})
+                    self.assertNotIn("TopN", cond, f"{v_file}: legacy Condition.TopN is invalid")
+                if flt.get("type") == "TopN":
+                    topn_count += 1
+                    from_items = flt["filter"]["From"]
+                    sub_items = [
+                        it for it in from_items
+                        if it.get("Type") == 2 and "Subquery" in it.get("Expression", {})
+                    ]
+                    self.assertEqual(len(sub_items), 1, f"{v_file}: missing TopN Subquery in From")
+                    query = sub_items[0]["Expression"]["Subquery"]["Query"]
+                    self.assertGreater(query.get("Top", 0), 0)
+                    self.assertTrue(query.get("OrderBy"))
+                    self.assertTrue(query.get("Select"))
+                    in_cond = where[0]["Condition"]["In"]
+                    self.assertEqual(in_cond["Table"]["SourceRef"]["Source"], "subquery")
+        self.assertEqual(topn_count, 3)
+
+        fp_visuals = set()
+        for v_file in sorted((r_def / "pages").rglob("visual.json")):
+            vis = json.loads(v_file.read_text(encoding="utf-8"))
+            v_type = vis["visual"]["visualType"]
+            qs = vis["visual"].get("query", {}).get("queryState", {})
+            for role_name, role in qs.items():
+                for proj in role.get("projections", []):
+                    ent = (
+                        proj.get("field", {})
+                        .get("Column", {})
+                        .get("Expression", {})
+                        .get("SourceRef", {})
+                        .get("Entity", "")
+                    )
+                    if v_type != "slicer":
+                        self.assertFalse(
+                            ent.startswith("Param") and ent.endswith("Metric"),
+                            f"{v_file}: non-slicer visual projects {ent} directly in {role_name}.projections",
+                        )
+                fps = role.get("fieldParameters", [])
+                if fps:
+                    self.assertEqual(role_name, "Y")
+                    self.assertEqual(len(fps), 1)
+                    fp = fps[0]
+                    self.assertEqual(fp.get("index"), 0)
+                    self.assertEqual(fp.get("length"), 1)
+                    p_ent = fp["parameterExpr"]["Column"]["Expression"]["SourceRef"]["Entity"]
+                    self.assertTrue(p_ent.startswith("Param") and p_ent.endswith("Metric"))
+                    self.assertTrue(role["projections"])
+                    first_meas = role["projections"][0]["field"]["Measure"]
+                    self.assertEqual(first_meas["Expression"]["SourceRef"]["Entity"], "KeyMeasures")
+                    fp_visuals.add(vis["name"])
+        self.assertEqual(fp_visuals, {"c_vn_main", "c_fao_rank", "c_fao_trend", "c_tm_year"})
 
     def test_http_server_serves_forecast_files_and_rejects_bad_paths(self):
         import tempfile

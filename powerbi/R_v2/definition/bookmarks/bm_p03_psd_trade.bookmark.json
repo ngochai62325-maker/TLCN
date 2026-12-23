@@ -1,0 +1,56 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmark/2.3.0/schema.json",
+  "displayName": "P3: PSD XNK",
+  "name": "bm_p03_psd_trade",
+  "options": {
+    "targetVisualNames": [
+      "c_psd_trade",
+      "b_psd_b_off",
+      "b_psd_tr_on",
+      "c_psd_bal",
+      "b_psd_b_on",
+      "b_psd_tr_off"
+    ],
+    "suppressData": true
+  },
+  "explorationState": {
+    "version": "1.0",
+    "activeSection": "p03",
+    "sections": {
+      "p03": {
+        "visualContainers": {
+          "c_psd_trade": {
+            "singleVisual": {}
+          },
+          "b_psd_b_off": {
+            "singleVisual": {}
+          },
+          "b_psd_tr_on": {
+            "singleVisual": {}
+          },
+          "c_psd_bal": {
+            "singleVisual": {
+              "display": {
+                "mode": "hidden"
+              }
+            }
+          },
+          "b_psd_b_on": {
+            "singleVisual": {
+              "display": {
+                "mode": "hidden"
+              }
+            }
+          },
+          "b_psd_tr_off": {
+            "singleVisual": {
+              "display": {
+                "mode": "hidden"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

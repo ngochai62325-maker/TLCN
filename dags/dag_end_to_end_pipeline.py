@@ -79,6 +79,12 @@ def run_export_marts(conf: dict | None = None, root: Path = ROOT) -> dict:
         (forecast_dir / "dq19_mart_report.json").write_text(json.dumps(dq19, indent=2), encoding="utf-8")
         summary["forecast_mart"] = {"provenance": prov, "dq19": dq19}
 
+    if conf.get("sync_bi_serving", True):
+        from analytics.bi_serving import sync_views
+        from analytics.client import trino_endpoint
+
+        summary["bi_serving_views"] = sync_views(trino_url=trino_endpoint())
+
     return summary
 
 
@@ -109,13 +115,25 @@ def run_forecasting_models(conf: dict | None = None, root: Path = ROOT) -> dict:
         raw_csv=raw_csv,
         mart_csv=mart_csv,
         out_dir=forecast_dir,
+        with_multi_horizon=conf.get("with_multi_horizon", True),
     )
-    return {
+    result = {
         "status": "SUCCESS",
         "predictions_rows": len(pred_df),
         "metrics_rows": len(metrics_df),
         "out_dir": str(forecast_dir),
     }
+    if conf.get("sync_bi_serving", True):
+        try:
+            from analytics.bi_serving import sync_forecast_tables
+            from analytics.client import trino_endpoint
+
+            result["bi_serving_tables"] = sync_forecast_tables(
+                forecast_dir=forecast_dir, trino_url=trino_endpoint()
+            )
+        except Exception as exc:  # Trino có thể chưa bật khi chạy unit/offline.
+            result["bi_serving_sync_warning"] = str(exc)
+    return result
 
 
 with DAG(

@@ -1,0 +1,92 @@
+table ForecastMultiHorizonMetrics
+	lineageTag: 401e112b-1c6c-56bb-a31d-eea5746e0059
+
+	column strategy
+		dataType: string
+		lineageTag: 4d763c03-551a-596f-8533-de553d7d8047
+		summarizeBy: none
+		sourceColumn: strategy
+
+	column strategy_vi
+		dataType: string
+		lineageTag: e0a7778a-4524-5cd7-bcc3-b40ee905850a
+		summarizeBy: none
+		sourceColumn: strategy_vi
+
+	column horizon
+		dataType: int64
+		lineageTag: f9c8b25f-0fc6-507a-8d93-a918170510c7
+		summarizeBy: none
+		sourceColumn: horizon
+
+	column model_name
+		dataType: string
+		lineageTag: 7c646400-8bf5-5a1f-9fc8-e5d40ef1f723
+		summarizeBy: none
+		sourceColumn: model_name
+
+	column model_label_vi
+		dataType: string
+		lineageTag: d55ae7fc-f7e0-5c04-b33a-54d2e7986ab3
+		summarizeBy: none
+		sourceColumn: model_label_vi
+
+	column eval_period
+		dataType: string
+		lineageTag: 5428eca0-f43e-5c58-9147-862d9e575785
+		summarizeBy: none
+		sourceColumn: eval_period
+
+	column eval_period_vi
+		dataType: string
+		lineageTag: 1e8124b3-36d5-5921-b1f5-4caf3eddc9f5
+		summarizeBy: none
+		sourceColumn: eval_period_vi
+
+	column n_months
+		dataType: int64
+		lineageTag: 87bdffbf-df94-5909-87b1-8a47b29d218a
+		summarizeBy: none
+		sourceColumn: n_months
+
+	column mae
+		dataType: double
+		lineageTag: cbfc6279-7ed9-5372-8d4b-24651ae4a366
+		summarizeBy: none
+		sourceColumn: mae
+
+	column rmse
+		dataType: double
+		lineageTag: 3eeb1a38-6439-5440-9316-c21aab35c6ac
+		summarizeBy: none
+		sourceColumn: rmse
+
+	column mape
+		dataType: double
+		lineageTag: 8d22f25d-b8b3-5f89-93be-c5ca6cade9ea
+		summarizeBy: none
+		sourceColumn: mape
+
+	column smape
+		dataType: double
+		lineageTag: 90cb64e8-c438-5d21-87a4-18b5f07dca33
+		summarizeBy: none
+		sourceColumn: smape
+
+	column mase_vs_naive_h
+		dataType: double
+		lineageTag: 04c4b2f3-8fad-55c4-8f65-33919ea22324
+		summarizeBy: none
+		sourceColumn: mase_vs_naive_h
+
+	partition ForecastMultiHorizonMetrics = m
+		mode: import
+		source =
+				let
+				    Raw = fnQueryTrino("SELECT strategy, strategy_vi, horizon, model_name, model_label_vi, eval_period, eval_period_vi, n_months, mae, rmse, mape, smape, mase_vs_naive_h FROM iceberg.bi_serving.forecast_multi_horizon_metrics"),
+				    Typed = Table.TransformColumnTypes(Raw, {{"strategy", type text}, {"strategy_vi", type text}, {"horizon", Int64.Type}, {"model_name", type text}, {"model_label_vi", type text}, {"eval_period", type text}, {"eval_period_vi", type text}, {"n_months", Int64.Type}, {"mae", type number}, {"rmse", type number}, {"mape", type number}, {"smape", type number}, {"mase_vs_naive_h", type number}}, "en-US")
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table
+

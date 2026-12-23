@@ -1,123 +1,128 @@
 table FAO
-	lineageTag: 85dd14ee-b464-4f54-b7ec-0c3d4e2fc2ba
+	lineageTag: 72b8ed3e-00ac-59cd-81cd-ae55b90696a1
 
 	column year
 		dataType: int64
-		lineageTag: add03a42-57d7-4a04-98a4-54e0aff80b20
+		lineageTag: bf0fd6ad-f732-571c-8f90-ecf94c931239
 		summarizeBy: none
 		sourceColumn: year
 
 	column geography_key
 		dataType: string
-		lineageTag: 86868f72-69b7-44e1-9ad1-02df1cb8d2d8
+		lineageTag: 221c0889-d3bd-52d1-81d9-10a2cf3e83b3
 		summarizeBy: none
 		sourceColumn: geography_key
 
 	column area_code
 		dataType: string
-		lineageTag: d788322b-0b9a-4a26-a75d-30a1a26c76b4
+		lineageTag: 25ad4ffb-0f99-5f33-9554-6ce6390302c8
 		summarizeBy: none
 		sourceColumn: area_code
 
 	column area_name
 		dataType: string
-		lineageTag: 638b400b-c4a1-4f15-bf62-b119c9458cc7
+		lineageTag: a4e240f7-4798-5bc2-9ec9-4681cabf0f86
 		summarizeBy: none
 		sourceColumn: area_name
 
 	column product_key
 		dataType: string
-		lineageTag: 8cae8707-8708-4742-a2e3-913106cf4fd8
+		lineageTag: 38ea5999-f045-5101-bea1-0816d7a44dc5
 		summarizeBy: none
 		sourceColumn: product_key
 
 	column product_code
 		dataType: string
-		lineageTag: e0ba2ea5-8b52-4d2f-bcd2-a6cab104c708
+		lineageTag: 129d2814-e85e-5ab1-91a4-ea844fef6e0a
 		summarizeBy: none
 		sourceColumn: product_code
 
 	column production_t
 		dataType: double
-		lineageTag: cfc41c30-f16a-4cc4-b362-58c07afa4a90
+		lineageTag: ec533aa1-f341-5b2b-b986-c7c72c4bed8b
 		summarizeBy: none
 		sourceColumn: production_t
 
 	column area_ha
 		dataType: double
-		lineageTag: a22c917a-8a7d-4b89-9d0f-6103028010a1
+		lineageTag: b7eb47c1-e23f-56b7-b083-6ce413e3b8cd
 		summarizeBy: none
 		sourceColumn: area_ha
 
 	column reported_yield_kg_ha
 		dataType: double
-		lineageTag: 6d86dc92-60a5-4dbb-b385-3e6fe0b83ee7
+		lineageTag: cadb17d7-50a4-50ec-9283-2d67478b3982
 		summarizeBy: none
 		sourceColumn: reported_yield_kg_ha
 
 	column computed_yield_kg_ha
 		dataType: double
-		lineageTag: c326496a-efd0-418d-bd28-4cf7b2bf8dc7
+		lineageTag: 9c449f9c-3fdb-56c7-b054-abd9c77e9023
 		summarizeBy: none
 		sourceColumn: computed_yield_kg_ha
 
 	column production_present
 		dataType: boolean
-		lineageTag: d9c3e098-465d-4879-a0cd-2a4bcf8bfbb2
+		lineageTag: 5151c337-dfc2-5d79-9615-40184baecf16
 		summarizeBy: none
 		sourceColumn: production_present
 
 	column area_present
 		dataType: boolean
-		lineageTag: a783d10c-e8a3-4ecb-aead-6326235a426a
+		lineageTag: 5a68ceda-dbc5-5aa3-a3ad-4b54f6ea4dae
 		summarizeBy: none
 		sourceColumn: area_present
 
 	column yield_present
 		dataType: boolean
-		lineageTag: 105cc152-03f0-44dc-929d-1cc9fb8cd2d1
+		lineageTag: 876ba777-cba0-547e-b573-48d6aa4878ed
 		summarizeBy: none
 		sourceColumn: yield_present
 
 	column paired_valid
 		dataType: boolean
-		lineageTag: 19f7b0e6-5b5f-480b-9aa8-fe22ac3db99e
+		lineageTag: a4bd5c72-0c39-5e52-a0c7-39cf118ce255
 		summarizeBy: none
 		sourceColumn: paired_valid
 
 	column paired_production_t
 		dataType: double
-		lineageTag: 0b282c7d-3a46-4402-8c1f-5713390963cc
+		lineageTag: c483c4e3-d95d-5602-b422-573b07efa281
 		summarizeBy: none
 		sourceColumn: paired_production_t
 
 	column paired_area_ha
 		dataType: double
-		lineageTag: f010e855-ca10-446f-8985-06105a8e9c12
+		lineageTag: 52b75253-c8fb-5ec6-acd1-5562323ad54d
 		summarizeBy: none
 		sourceColumn: paired_area_ha
 
 	column area_name_vi
 		dataType: string
-		lineageTag: 16f19295-2cbd-4c6f-861b-1eb65723cf63
+		lineageTag: 41f354af-8ca3-5966-8fc1-587ce92a2b49
 		summarizeBy: none
 		sourceColumn: area_name_vi
+
+	column is_core_asia_5
+		dataType: boolean
+		lineageTag: e1cb600a-d2c0-5b21-a455-bf94af880367
+		summarizeBy: none
+		sourceColumn: is_core_asia_5
+
+	column is_country_scope
+		dataType: boolean
+		lineageTag: d9581250-1078-55f0-9fdf-926dd0efd41d
+		summarizeBy: none
+		sourceColumn: is_country_scope
 
 	partition FAO = m
 		mode: import
 		source =
 				let
-				    Raw = Csv.Document(Web.Contents(ExportBaseUrl, [RelativePath="fao_production.csv"]), [Delimiter=",", Columns=16, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
-				    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),
-				    Checked = if Table.ColumnNames(Headers) = {"year", "geography_key", "area_code", "area_name", "product_key", "product_code", "production_t", "area_ha", "reported_yield_kg_ha", "computed_yield_kg_ha", "production_present", "area_present", "yield_present", "paired_valid", "paired_production_t", "paired_area_ha"} then Headers else error "CSV schema mismatch",
-				    Missing = Table.ReplaceValue(Checked, "", null, Replacer.ReplaceValue, Table.ColumnNames(Checked)),
-				    Typed = Table.TransformColumnTypes(Missing, {{"year", Int64.Type}, {"geography_key", type text}, {"area_code", type text}, {"area_name", type text}, {"product_key", type text}, {"product_code", type text}, {"production_t", type number}, {"area_ha", type number}, {"reported_yield_kg_ha", type number}, {"computed_yield_kg_ha", type number}, {"production_present", type logical}, {"area_present", type logical}, {"yield_present", type logical}, {"paired_valid", type logical}, {"paired_production_t", type number}, {"paired_area_ha", type number}}, "en-US"),
-				    Manifest = Json.Document(Web.Contents(ExportBaseUrl, [RelativePath="export_manifest.json"])),
-				    Entry = Record.Field(Manifest[outputs], "fao_production.csv"),
-				    Accepted = if Manifest[status] = "COMPLETE" and Manifest[format_version] = "powerbi-csv-2" and Table.RowCount(Typed) = Entry[rows] then Typed else error "Verify the immutable mart bundle before refresh",
-				    With_area_name_vi = Table.AddColumn(Accepted, "area_name_vi", each if [area_name] = "India" then "Ấn Độ" else if [area_name] = "Indonesia" then "Indonesia" else if [area_name] = "Pakistan" then "Pakistan" else if [area_name] = "Thailand" then "Thái Lan" else if [area_name] = "Viet Nam" then "Việt Nam" else [area_name], type text)
+				    Raw = fnQueryTrino("SELECT year, geography_key, area_code, area_name, area_name_vi, is_core_asia_5, is_country_scope, product_key, product_code, production_t, area_ha, reported_yield_kg_ha, computed_yield_kg_ha, production_present, area_present, yield_present, paired_valid, paired_production_t, paired_area_ha FROM iceberg.bi_serving.v_fao_production"),
+				    Typed = Table.TransformColumnTypes(Raw, {{"year", Int64.Type}, {"geography_key", type text}, {"area_code", type text}, {"area_name", type text}, {"area_name_vi", type text}, {"is_core_asia_5", type logical}, {"is_country_scope", type logical}, {"product_key", type text}, {"product_code", type text}, {"production_t", type number}, {"area_ha", type number}, {"reported_yield_kg_ha", type number}, {"computed_yield_kg_ha", type number}, {"production_present", type logical}, {"area_present", type logical}, {"yield_present", type logical}, {"paired_valid", type logical}, {"paired_production_t", type number}, {"paired_area_ha", type number}}, "en-US")
 				in
-				    With_area_name_vi
+				    Typed
 
 	annotation PBI_ResultType = Table
 

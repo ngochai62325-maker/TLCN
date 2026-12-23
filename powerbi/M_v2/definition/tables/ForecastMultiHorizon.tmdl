@@ -1,0 +1,107 @@
+table ForecastMultiHorizon
+	lineageTag: 157a9345-533e-5dde-bf2a-4100897d93a3
+
+	column strategy
+		dataType: string
+		lineageTag: d499a623-9463-546b-9b0f-3e77db64046e
+		summarizeBy: none
+		sourceColumn: strategy
+
+	column strategy_vi
+		dataType: string
+		lineageTag: 3a38c65c-bee1-5831-b574-42755a6076e1
+		summarizeBy: none
+		sourceColumn: strategy_vi
+
+	column horizon
+		dataType: int64
+		lineageTag: b37c32a9-d083-5a8f-944a-ff98cf7bfc0c
+		summarizeBy: none
+		sourceColumn: horizon
+
+	column origin_month_key
+		dataType: int64
+		lineageTag: fcd07e3c-2bf9-5765-aaf6-616960fbbb97
+		summarizeBy: none
+		sourceColumn: origin_month_key
+
+	column month_key
+		dataType: int64
+		lineageTag: cebf9990-a4cb-5a3e-a368-550746a3bae3
+		summarizeBy: none
+		sourceColumn: month_key
+
+	column month_date
+		dataType: dateTime
+		formatString: yyyy-MM-dd
+		lineageTag: d478c2fe-afed-5f3b-a3cd-5557f49105ae
+		summarizeBy: none
+		sourceColumn: month_date
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column model_name
+		dataType: string
+		lineageTag: af2b19a0-00d6-5d66-9351-7ab63fc76e34
+		summarizeBy: none
+		sourceColumn: model_name
+
+	column model_label_vi
+		dataType: string
+		lineageTag: 99d68350-ef1f-50a5-baab-ffe383bfadc4
+		summarizeBy: none
+		sourceColumn: model_label_vi
+
+	column split
+		dataType: string
+		lineageTag: 810d062a-e71b-51e5-9720-fedeafa55d4f
+		summarizeBy: none
+		sourceColumn: split
+
+	column actual_usd_t
+		dataType: double
+		lineageTag: a9714b23-6f1b-57ec-975a-748ca28e05a6
+		summarizeBy: none
+		sourceColumn: actual_usd_t
+
+	column predicted_usd_t
+		dataType: double
+		lineageTag: d46aad56-62e5-53d2-a5b0-fad2138f2664
+		summarizeBy: none
+		sourceColumn: predicted_usd_t
+
+	column lower_95
+		dataType: double
+		lineageTag: 376f4855-bcb1-52e7-b36f-7cc9b16c9206
+		summarizeBy: none
+		sourceColumn: lower_95
+
+	column upper_95
+		dataType: double
+		lineageTag: 0155a29d-d0f7-56e8-be98-67e6ebb6492f
+		summarizeBy: none
+		sourceColumn: upper_95
+
+	column error_usd_t
+		dataType: double
+		lineageTag: d74e26c9-fbdb-5b32-aaad-f95f5bc56318
+		summarizeBy: none
+		sourceColumn: error_usd_t
+
+	column abs_pct_error
+		dataType: double
+		lineageTag: 5cfbd121-e215-5585-8816-4d6a7ae3bc73
+		summarizeBy: none
+		sourceColumn: abs_pct_error
+
+	partition ForecastMultiHorizon = m
+		mode: import
+		source =
+				let
+				    Raw = fnQueryTrino("SELECT strategy, strategy_vi, horizon, origin_month_key, month_key, month_date, model_name, model_label_vi, split, actual_usd_t, predicted_usd_t, lower_95, upper_95, error_usd_t, abs_pct_error FROM iceberg.bi_serving.forecast_multi_horizon_predictions"),
+				    Typed = Table.TransformColumnTypes(Raw, {{"strategy", type text}, {"strategy_vi", type text}, {"horizon", Int64.Type}, {"origin_month_key", Int64.Type}, {"month_key", Int64.Type}, {"month_date", type date}, {"model_name", type text}, {"model_label_vi", type text}, {"split", type text}, {"actual_usd_t", type number}, {"predicted_usd_t", type number}, {"lower_95", type number}, {"upper_95", type number}, {"error_usd_t", type number}, {"abs_pct_error", type number}}, "en-US")
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table
+

@@ -1,0 +1,92 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmark/2.3.0/schema.json",
+  "displayName": "P1: Toàn quốc",
+  "name": "bm_p01_national",
+  "options": {
+    "targetVisualNames": [
+      "c_vn_main",
+      "c_vn_donut",
+      "c_vn_yoy",
+      "s_vn_param",
+      "b_p01_nat_on",
+      "b_p01_prov_off",
+      "c_prov_top15",
+      "c_prov_region",
+      "c_prov_yield",
+      "s_prov_season",
+      "b_p01_nat_off",
+      "b_p01_prov_on"
+    ],
+    "suppressData": true
+  },
+  "explorationState": {
+    "version": "1.0",
+    "activeSection": "p01",
+    "sections": {
+      "p01": {
+        "visualContainers": {
+          "c_vn_main": {
+            "singleVisual": {}
+          },
+          "c_vn_donut": {
+            "singleVisual": {}
+          },
+          "c_vn_yoy": {
+            "singleVisual": {}
+          },
+          "s_vn_param": {
+            "singleVisual": {}
+          },
+          "b_p01_nat_on": {
+            "singleVisual": {}
+          },
+          "b_p01_prov_off": {
+            "singleVisual": {}
+          },
+          "c_prov_top15": {
+            "singleVisual": {
+              "display": {
+                "mode": "hidden"
+              }
+            }
+          },
+          "c_prov_region": {
+            "singleVisual": {
+              "display": {
+                "mode": "hidden"
+              }
+            }
+          },
+          "c_prov_yield": {
+            "singleVisual": {
+              "display": {
+                "mode": "hidden"
+              }
+            }
+          },
+          "s_prov_season": {
+            "singleVisual": {
+              "display": {
+                "mode": "hidden"
+              }
+            }
+          },
+          "b_p01_nat_off": {
+            "singleVisual": {
+              "display": {
+                "mode": "hidden"
+              }
+            }
+          },
+          "b_p01_prov_on": {
+            "singleVisual": {
+              "display": {
+                "mode": "hidden"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

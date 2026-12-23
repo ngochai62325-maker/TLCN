@@ -1,0 +1,89 @@
+table ForecastFuture2026
+	lineageTag: b0e29aa9-414e-5f09-99d4-d841d6c51d46
+
+	column strategy
+		dataType: string
+		lineageTag: 263eb852-3d76-56e1-82ff-b322c0151fbf
+		summarizeBy: none
+		sourceColumn: strategy
+
+	column strategy_vi
+		dataType: string
+		lineageTag: f9071563-0638-5fbc-a802-9689dcdc5adf
+		summarizeBy: none
+		sourceColumn: strategy_vi
+
+	column horizon
+		dataType: int64
+		lineageTag: b8da2527-8e4a-56a3-94b4-498118b4a960
+		summarizeBy: none
+		sourceColumn: horizon
+
+	column origin_month_key
+		dataType: int64
+		lineageTag: 20334f3d-6cc1-5e65-9d23-051f67e60eaf
+		summarizeBy: none
+		sourceColumn: origin_month_key
+
+	column month_key
+		dataType: int64
+		lineageTag: 61a90d9e-d86d-5a7b-8136-37888151cfa3
+		summarizeBy: none
+		sourceColumn: month_key
+
+	column month_date
+		dataType: dateTime
+		formatString: yyyy-MM-dd
+		lineageTag: 80d1c51a-ab57-55fe-a499-453d06465338
+		summarizeBy: none
+		sourceColumn: month_date
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column model_name
+		dataType: string
+		lineageTag: 8a9dfc04-db77-5335-973b-e6ce4a56e272
+		summarizeBy: none
+		sourceColumn: model_name
+
+	column model_label_vi
+		dataType: string
+		lineageTag: f32d7836-8888-5ff5-ac09-b8f60b921664
+		summarizeBy: none
+		sourceColumn: model_label_vi
+
+	column predicted_usd_t
+		dataType: double
+		lineageTag: 3619d00e-e928-56bc-9626-0e9d5cd95eea
+		summarizeBy: none
+		sourceColumn: predicted_usd_t
+
+	column lower_95
+		dataType: double
+		lineageTag: 1e2f6bb4-7392-543e-82f9-b0503eeb9526
+		summarizeBy: none
+		sourceColumn: lower_95
+
+	column upper_95
+		dataType: double
+		lineageTag: c7bfd6fd-c3cc-5393-9d81-75ebdb3a1d36
+		summarizeBy: none
+		sourceColumn: upper_95
+
+	column pi_method
+		dataType: string
+		lineageTag: 76c91fa6-9306-578a-a798-36c135ab9ea2
+		summarizeBy: none
+		sourceColumn: pi_method
+
+	partition ForecastFuture2026 = m
+		mode: import
+		source =
+				let
+				    Raw = fnQueryTrino("SELECT strategy, strategy_vi, horizon, origin_month_key, month_key, month_date, model_name, model_label_vi, predicted_usd_t, lower_95, upper_95, pi_method FROM iceberg.bi_serving.forecast_future_2026"),
+				    Typed = Table.TransformColumnTypes(Raw, {{"strategy", type text}, {"strategy_vi", type text}, {"horizon", Int64.Type}, {"origin_month_key", Int64.Type}, {"month_key", Int64.Type}, {"month_date", type date}, {"model_name", type text}, {"model_label_vi", type text}, {"predicted_usd_t", type number}, {"lower_95", type number}, {"upper_95", type number}, {"pi_method", type text}}, "en-US")
+				in
+				    Typed
+
+	annotation PBI_ResultType = Table
+

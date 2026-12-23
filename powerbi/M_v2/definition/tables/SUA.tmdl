@@ -1,75 +1,75 @@
 table SUA
-	lineageTag: 86b05c34-80de-462d-ad57-759bcbfc93d6
+	lineageTag: 00655054-abd6-5dcb-9c92-dcd7e7d7bfb2
 
 	column year
 		dataType: int64
-		lineageTag: 5657885a-abc3-4993-9d1b-dba7556ded21
+		lineageTag: 6a08dd7b-09c5-5ea8-8718-2938dbfd9069
 		summarizeBy: none
 		sourceColumn: year
 
 	column geography_key
 		dataType: string
-		lineageTag: a7ab4079-46ac-4f2c-bde7-11b0f2b8df9b
+		lineageTag: 65f6e610-560d-52c4-97de-563c8598e14e
 		summarizeBy: none
 		sourceColumn: geography_key
 
 	column area_code
 		dataType: string
-		lineageTag: 0dcefbaa-4aed-46e8-b946-6d618e9f9087
+		lineageTag: 7dbac8af-3a2c-5918-b9d1-54773e1cc3f1
 		summarizeBy: none
 		sourceColumn: area_code
 
 	column product_key
 		dataType: string
-		lineageTag: ba4c20ff-5b98-4139-973a-0d0d0f598a61
+		lineageTag: 6e356e05-76d9-5f25-a08e-461179bc2141
 		summarizeBy: none
 		sourceColumn: product_key
 
 	column product_code
 		dataType: string
-		lineageTag: 8c48efe0-2381-41d5-8151-461d1d5643a1
+		lineageTag: 715c5001-4549-5e00-9c0d-0483d5713b24
 		summarizeBy: none
 		sourceColumn: product_code
 
 	column element_code
 		dataType: string
-		lineageTag: 846a6490-e575-4ef1-91ad-26639bb236c1
+		lineageTag: d3516c27-26e4-55c5-8358-11b43a3c2ff6
 		summarizeBy: none
 		sourceColumn: element_code
 
 	column metric
 		dataType: string
-		lineageTag: 23789549-6d66-428f-bbca-7a574fccdd26
+		lineageTag: 0e76aa95-3ea6-5264-8588-7c889a54ae11
 		summarizeBy: none
 		sourceColumn: metric
 
 	column unit
 		dataType: string
-		lineageTag: 226f4d35-0271-42a0-ae25-0c0d0c254cae
+		lineageTag: 94ccaf5c-8881-590d-a5e6-96212de2acdf
 		summarizeBy: none
 		sourceColumn: unit
 
 	column value_t
 		dataType: double
-		lineageTag: 01bcc5d2-79a2-4fbd-8fd3-9bd921f73289
+		lineageTag: 751305d7-28c5-55dc-bba0-ca83e160e806
 		summarizeBy: none
 		sourceColumn: value_t
 
 	column observation_present
 		dataType: boolean
-		lineageTag: 9efd551f-42cd-40bd-846c-428f655faa96
+		lineageTag: 01630b6e-c803-50c7-863c-bef42055d779
 		summarizeBy: none
 		sourceColumn: observation_present
 
 	column aggregation_rule
 		dataType: string
-		lineageTag: 7a5f636a-ba4f-4803-8087-1b135de7ac0a
+		lineageTag: a6a056c1-1ab0-5fff-b07a-d12555285e1a
 		summarizeBy: none
 		sourceColumn: aggregation_rule
 
 	column metric_vi
 		dataType: string
-		lineageTag: 4c943a09-62c0-5b75-8214-c38321011033
+		lineageTag: 03de8099-2bfc-5369-96e9-78d38654873b
 		summarizeBy: none
 		sourceColumn: metric_vi
 
@@ -77,17 +77,10 @@ table SUA
 		mode: import
 		source =
 				let
-				    Raw = Csv.Document(Web.Contents(ExportBaseUrl, [RelativePath="sua_components.csv"]), [Delimiter=",", Columns=11, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
-				    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),
-				    Checked = if Table.ColumnNames(Headers) = {"year", "geography_key", "area_code", "product_key", "product_code", "element_code", "metric", "unit", "value_t", "observation_present", "aggregation_rule"} then Headers else error "CSV schema mismatch",
-				    Missing = Table.ReplaceValue(Checked, "", null, Replacer.ReplaceValue, Table.ColumnNames(Checked)),
-				    Typed = Table.TransformColumnTypes(Missing, {{"year", Int64.Type}, {"geography_key", type text}, {"area_code", type text}, {"product_key", type text}, {"product_code", type text}, {"element_code", type text}, {"metric", type text}, {"unit", type text}, {"value_t", type number}, {"observation_present", type logical}, {"aggregation_rule", type text}}, "en-US"),
-				    Manifest = Json.Document(Web.Contents(ExportBaseUrl, [RelativePath="export_manifest.json"])),
-				    Entry = Record.Field(Manifest[outputs], "sua_components.csv"),
-				    Accepted = if Manifest[status] = "COMPLETE" and Manifest[format_version] = "powerbi-csv-2" and Table.RowCount(Typed) = Entry[rows] then Typed else error "Verify the immutable mart bundle before refresh",
-				    With_metric_vi = Table.AddColumn(Accepted, "metric_vi", each if [metric] = "production_t" then "Sản xuất" else if [metric] = "food_supply_quantity_t" then "Tiêu dùng lương thực" else if [metric] = "opening_stocks_t" then "Tồn kho đầu kỳ" else if [metric] = "export_quantity_t" then "Xuất khẩu" else if [metric] = "processed_t" then "Chế biến" else if [metric] = "import_quantity_t" then "Nhập khẩu" else if [metric] = "stock_variation_t" then "Biến động tồn kho" else if [metric] = "residuals_t" then "Sai số thống kê" else [metric], type text)
+				    Raw = fnQueryTrino("SELECT year, geography_key, area_code, product_key, product_code, element_code, metric, metric_vi, unit, value_t, observation_present, aggregation_rule FROM iceberg.bi_serving.v_sua_components"),
+				    Typed = Table.TransformColumnTypes(Raw, {{"year", Int64.Type}, {"geography_key", type text}, {"area_code", type text}, {"product_key", type text}, {"product_code", type text}, {"element_code", type text}, {"metric", type text}, {"metric_vi", type text}, {"unit", type text}, {"value_t", type number}, {"observation_present", type logical}, {"aggregation_rule", type text}}, "en-US")
 				in
-				    With_metric_vi
+				    Typed
 
 	annotation PBI_ResultType = Table
 

@@ -1,7 +1,7 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/2.0.0/schema.json",
   "name": "p01",
-  "displayName": "SX Việt Nam",
+  "displayName": "1. SX Việt Nam",
   "displayOption": "FitToPage",
   "width": 1280,
   "height": 720,
@@ -296,8 +296,7 @@
               }
             }
           ]
-        },
-        "isLockedInViewMode": true
+        }
       }
     ]
   }

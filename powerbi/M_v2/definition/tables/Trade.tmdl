@@ -1,129 +1,134 @@
 table Trade
-	lineageTag: 0f6986e1-ff12-41cb-8759-96a9f05d3d27
+	lineageTag: 7653b175-2f8e-5424-9395-1c1ab2687bd5
 
 	column year
 		dataType: int64
-		lineageTag: f7c81718-16f9-4bd0-82ba-de5fa49b6bb8
+		lineageTag: d667d373-4787-5be0-b09e-64394200cc0c
 		summarizeBy: none
 		sourceColumn: year
 
 	column reporter_key
 		dataType: string
-		lineageTag: 3175c19d-0b61-4017-8bdb-44fdf0c00e20
+		lineageTag: be598ff7-7587-5d34-8102-e8dca27686d4
 		summarizeBy: none
 		sourceColumn: reporter_key
 
 	column reporter_code
 		dataType: string
-		lineageTag: e41d0d2c-2027-4160-8978-8368818c9d67
+		lineageTag: 12a1c559-a185-5814-ad2e-7130c9c707f2
 		summarizeBy: none
 		sourceColumn: reporter_code
 
 	column partner_key
 		dataType: string
-		lineageTag: e2375542-d33a-4b7e-abe2-8cb68f59a723
+		lineageTag: 03b9327f-9833-5bdd-aa3f-88f085ce34f8
 		summarizeBy: none
 		sourceColumn: partner_key
 
 	column partner_code
 		dataType: string
-		lineageTag: 57adec65-5f95-4dba-9fdf-fa2edf365426
+		lineageTag: 8ba8ae60-806d-51be-9da3-7a29fdad8b18
 		summarizeBy: none
 		sourceColumn: partner_code
 
 	column partner_name
 		dataType: string
-		lineageTag: 1cafadfe-2585-4451-b34e-209ebb53c17c
+		lineageTag: 3a305a85-199d-5d71-bb8d-66038f6650f2
 		summarizeBy: none
 		sourceColumn: partner_name
 
 	column product_key
 		dataType: string
-		lineageTag: 54c33358-c598-4e66-9a89-dba4490c8f30
+		lineageTag: dfc54aa3-57d8-59cc-875a-c4988ec90421
 		summarizeBy: none
 		sourceColumn: product_key
 
 	column product_code
 		dataType: string
-		lineageTag: 1f79a7e4-8d7f-4e66-8ca4-0be52d7be666
+		lineageTag: eb56e0dc-2356-5dd0-8809-c0f987f27ff7
 		summarizeBy: none
 		sourceColumn: product_code
 
 	column direction
 		dataType: string
-		lineageTag: 631768b5-4fa3-47ca-ac62-7bef17851aba
+		lineageTag: 0bc340cd-0d50-5eed-8e3d-7538d946eddf
 		summarizeBy: none
 		sourceColumn: direction
 
 	column quantity_t
 		dataType: double
-		lineageTag: 128fa894-e88b-4265-8497-c88b9d897e24
+		lineageTag: f6aac6e0-1a33-5472-ad18-17ee6491fff2
 		summarizeBy: none
 		sourceColumn: quantity_t
 
 	column value_usd
 		dataType: double
-		lineageTag: 3635cf88-cfcb-4e70-9a4a-c87b8e87121d
+		lineageTag: 9e301d3c-d9eb-5bc3-9399-88c4da3a4d95
 		summarizeBy: none
 		sourceColumn: value_usd
 
 	column unit_value_usd_t
 		dataType: double
-		lineageTag: 11ab7136-62df-432d-80cf-7df7106c6190
+		lineageTag: e32f9703-7c3e-5c42-9687-41d301751478
 		summarizeBy: none
 		sourceColumn: unit_value_usd_t
 
 	column quantity_present
 		dataType: boolean
-		lineageTag: 545ae5bc-a25d-4781-b2de-432def676453
+		lineageTag: df8fab0c-3191-5010-8038-0acb0fc447c3
 		summarizeBy: none
 		sourceColumn: quantity_present
 
 	column value_present
 		dataType: boolean
-		lineageTag: a35e41ab-2582-4bb4-be84-ce3b978f407f
+		lineageTag: 2afeab08-bc00-5454-a98c-96203e22a679
 		summarizeBy: none
 		sourceColumn: value_present
 
 	column denominator_valid
 		dataType: boolean
-		lineageTag: 84dc1173-5f76-4e6c-9e3f-9bac6e912cf3
+		lineageTag: 97aebdb1-3aed-5f73-b78e-f166d7d13258
 		summarizeBy: none
 		sourceColumn: denominator_valid
 
 	column paired_quantity_t
 		dataType: double
-		lineageTag: 82570055-6599-4994-acb1-d8b1d0120f24
+		lineageTag: 7978fe7b-17d5-568f-9af9-eb6651d9964b
 		summarizeBy: none
 		sourceColumn: paired_quantity_t
 
 	column paired_value_usd
 		dataType: double
-		lineageTag: e07197a9-c809-4b54-9082-eb00b1a0cddf
+		lineageTag: 3deac78d-141a-55df-aea2-10009adc6a6c
 		summarizeBy: none
 		sourceColumn: paired_value_usd
 
 	column partner_name_vi
 		dataType: string
-		lineageTag: 7e2b6303-f095-48ce-9659-794db1862e3d
+		lineageTag: 0a3d9f56-7cd0-5552-81b4-a5a9bb98ea3f
 		summarizeBy: none
 		sourceColumn: partner_name_vi
+
+	column direction_vi
+		dataType: string
+		lineageTag: a56710fc-4399-5c3f-b779-531c9f9afa9b
+		summarizeBy: none
+		sourceColumn: direction_vi
+
+	column is_core_7_partners
+		dataType: boolean
+		lineageTag: a17b5484-2751-5e76-bedd-0b64a3bd3d09
+		summarizeBy: none
+		sourceColumn: is_core_7_partners
 
 	partition Trade = m
 		mode: import
 		source =
 				let
-				    Raw = Csv.Document(Web.Contents(ExportBaseUrl, [RelativePath="trade_exports.csv"]), [Delimiter=",", Columns=17, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
-				    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),
-				    Checked = if Table.ColumnNames(Headers) = {"year", "reporter_key", "reporter_code", "partner_key", "partner_code", "partner_name", "product_key", "product_code", "direction", "quantity_t", "value_usd", "unit_value_usd_t", "quantity_present", "value_present", "denominator_valid", "paired_quantity_t", "paired_value_usd"} then Headers else error "CSV schema mismatch",
-				    Missing = Table.ReplaceValue(Checked, "", null, Replacer.ReplaceValue, Table.ColumnNames(Checked)),
-				    Typed = Table.TransformColumnTypes(Missing, {{"year", Int64.Type}, {"reporter_key", type text}, {"reporter_code", type text}, {"partner_key", type text}, {"partner_code", type text}, {"partner_name", type text}, {"product_key", type text}, {"product_code", type text}, {"direction", type text}, {"quantity_t", type number}, {"value_usd", type number}, {"unit_value_usd_t", type number}, {"quantity_present", type logical}, {"value_present", type logical}, {"denominator_valid", type logical}, {"paired_quantity_t", type number}, {"paired_value_usd", type number}}, "en-US"),
-				    Manifest = Json.Document(Web.Contents(ExportBaseUrl, [RelativePath="export_manifest.json"])),
-				    Entry = Record.Field(Manifest[outputs], "trade_exports.csv"),
-				    Accepted = if Manifest[status] = "COMPLETE" and Manifest[format_version] = "powerbi-csv-2" and Table.RowCount(Typed) = Entry[rows] then Typed else error "Verify the immutable mart bundle before refresh",
-				    With_partner_name_vi = Table.AddColumn(Accepted, "partner_name_vi", each if [partner_name] = "China, mainland" then "Trung Quốc" else if [partner_name] = "Côte d'Ivoire" then "Bờ Biển Ngà" else if [partner_name] = "Ghana" then "Ghana" else if [partner_name] = "Indonesia" then "Indonesia" else if [partner_name] = "Malaysia" then "Malaysia" else if [partner_name] = "Philippines" then "Philippines" else if [partner_name] = "Singapore" then "Singapore" else [partner_name], type text)
+				    Raw = fnQueryTrino("SELECT year, reporter_key, reporter_code, partner_key, partner_code, partner_name, partner_name_vi, product_key, product_code, direction, direction_vi, is_core_7_partners, quantity_t, value_usd, unit_value_usd_t, quantity_present, value_present, denominator_valid, paired_quantity_t, paired_value_usd FROM iceberg.bi_serving.v_trade_vn_bilateral"),
+				    Typed = Table.TransformColumnTypes(Raw, {{"year", Int64.Type}, {"reporter_key", type text}, {"reporter_code", type text}, {"partner_key", type text}, {"partner_code", type text}, {"partner_name", type text}, {"partner_name_vi", type text}, {"product_key", type text}, {"product_code", type text}, {"direction", type text}, {"direction_vi", type text}, {"is_core_7_partners", type logical}, {"quantity_t", type number}, {"value_usd", type number}, {"unit_value_usd_t", type number}, {"quantity_present", type logical}, {"value_present", type logical}, {"denominator_valid", type logical}, {"paired_quantity_t", type number}, {"paired_value_usd", type number}}, "en-US")
 				in
-				    With_partner_name_vi
+				    Typed
 
 	annotation PBI_ResultType = Table
 

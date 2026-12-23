@@ -13,7 +13,7 @@ annotation PBI_ProTooling = ["DevMode","DaxQueryView_Desktop"]
 
 annotation __PBI_TimeIntelligenceEnabled = 0
 
-annotation PBI_QueryOrder = ["BenchmarkMonth","CalendarYear","FAO","NSOAnnual","NSOSeasonal","NSOYield","PSD","QuoteDate","SUA","Trade","USDAPrice","VNQuote","WB","ForecastPredictions","ForecastMetrics","KeyMeasures","ExportBaseUrl"]
+annotation PBI_QueryOrder = ["BenchmarkMonth", "CalendarYear", "FAO", "NSOAnnual", "NSOSeasonal", "NSOYield", "NSOProvincial", "PSD", "QuoteDate", "SUA", "Trade", "USDAPrice", "VNQuote", "WB", "ForecastPredictions", "ForecastMetrics", "ForecastMultiHorizon", "ForecastMultiHorizonMetrics", "ForecastFuture2026", "ForecastDirectVsRecursive", "ParamVNMetric", "ParamFAOMetric", "ParamTradeMetric", "KeyMeasures", "TrinoBaseUrl", "fnQueryTrino"]
 
 ref table BenchmarkMonth
 ref table CalendarYear
@@ -31,6 +31,14 @@ ref table WB
 ref table KeyMeasures
 ref table ForecastPredictions
 ref table ForecastMetrics
+ref table NSOProvincial
+ref table ForecastMultiHorizon
+ref table ForecastMultiHorizonMetrics
+ref table ForecastFuture2026
+ref table ForecastDirectVsRecursive
+ref table ParamVNMetric
+ref table ParamFAOMetric
+ref table ParamTradeMetric
 
 ref cultureInfo vi-VN
 

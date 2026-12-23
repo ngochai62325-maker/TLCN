@@ -1,75 +1,75 @@
 table PSD
-	lineageTag: cdaa450d-56a6-4067-9bc7-3e46325a3f63
+	lineageTag: 8cf8f81a-55bc-5805-a4be-07a94ec81451
 
 	column market_year
 		dataType: int64
-		lineageTag: 67aaeee9-6076-4229-8edb-26e3d400bf7b
+		lineageTag: 4af48fb7-658d-5620-b4b1-221963cd1552
 		summarizeBy: none
 		sourceColumn: market_year
 
 	column crop_year
 		dataType: string
-		lineageTag: 9c7d23e7-c098-4771-a853-d3c0792c9e9b
+		lineageTag: 2227936a-a80b-5bbf-9295-a92fe34b4ceb
 		summarizeBy: none
 		sourceColumn: crop_year
 
 	column geography_key
 		dataType: string
-		lineageTag: 0dbdad36-8a37-49df-aac1-6cb7635dc2b6
+		lineageTag: 30c79e1e-c4e5-55ec-9a19-c81ee9ca155e
 		summarizeBy: none
 		sourceColumn: geography_key
 
 	column country
 		dataType: string
-		lineageTag: 6536eb4e-adaf-43a3-8d3f-c14f724a2343
+		lineageTag: 53e7a6e6-86ff-5012-84fd-8c256e397806
 		summarizeBy: none
 		sourceColumn: country
 
 	column product_key
 		dataType: string
-		lineageTag: 7475806d-367a-44c1-9d53-6c6ba3b4b34e
+		lineageTag: 8a2d6d19-2bbd-5ece-bda6-ba5dafecd2ef
 		summarizeBy: none
 		sourceColumn: product_key
 
 	column product
 		dataType: string
-		lineageTag: 4657cb71-daef-4f7f-885a-ad40fbf2ad1f
+		lineageTag: c7321899-a593-5e92-996d-a6e920f83a29
 		summarizeBy: none
 		sourceColumn: product
 
 	column attribute
 		dataType: string
-		lineageTag: e0055530-c538-43f3-90c8-e850d88573db
+		lineageTag: 68cf10b5-8179-562a-91ea-ee46c8b1725f
 		summarizeBy: none
 		sourceColumn: attribute
 
 	column unit
 		dataType: string
-		lineageTag: 570722e6-1b0c-4e43-96ed-b9235859e679
+		lineageTag: 466e3b89-14bf-52e4-99e1-e175cd7fa466
 		summarizeBy: none
 		sourceColumn: unit
 
 	column value
 		dataType: double
-		lineageTag: 8c9fd444-5b0f-4716-a5f4-d2f60cd93a2b
+		lineageTag: 39654ca1-de15-511a-85fd-83599fea875c
 		summarizeBy: none
 		sourceColumn: value
 
 	column observation_present
 		dataType: boolean
-		lineageTag: 81686666-439d-4934-b09e-9f059b9fd7ed
+		lineageTag: e02d7af0-402d-54ab-9557-49edf5764d6f
 		summarizeBy: none
 		sourceColumn: observation_present
 
 	column aggregation_rule
 		dataType: string
-		lineageTag: 107b8228-1a9e-4ee1-a420-b1369680b6cd
+		lineageTag: 45d9775b-4458-5e6f-ad90-b7810c871de2
 		summarizeBy: none
 		sourceColumn: aggregation_rule
 
 	column attribute_vi
 		dataType: string
-		lineageTag: 48a09660-28a6-5f08-a3a0-a321b690e8a6
+		lineageTag: 1dd9e375-5561-5ac3-bc64-9ec6df56b96f
 		summarizeBy: none
 		sourceColumn: attribute_vi
 
@@ -77,15 +77,10 @@ table PSD
 		mode: import
 		source =
 				let
-				    Raw = Csv.Document(Web.Contents(ExportBaseUrl, [RelativePath="usda_psd.csv"]), [Delimiter=",", Columns=11, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
-				    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),
-				    Checked = if Table.ColumnNames(Headers) = {"market_year", "crop_year", "geography_key", "country", "product_key", "product", "attribute", "unit", "value", "observation_present", "aggregation_rule"} then Headers else error "CSV schema mismatch",
-				    Missing = Table.ReplaceValue(Checked, "", null, Replacer.ReplaceValue, Table.ColumnNames(Checked)),
-				    Typed = Table.TransformColumnTypes(Missing, {{"market_year", Int64.Type}, {"crop_year", type text}, {"geography_key", type text}, {"country", type text}, {"product_key", type text}, {"product", type text}, {"attribute", type text}, {"unit", type text}, {"value", type number}, {"observation_present", type logical}, {"aggregation_rule", type text}}, "en-US"),
-				    Manifest = Json.Document(Web.Contents(ExportBaseUrl, [RelativePath="export_manifest.json"])),
-				    Entry = Record.Field(Manifest[outputs], "usda_psd.csv"),
-				    Accepted = if Manifest[status] = "COMPLETE" and Manifest[format_version] = "powerbi-csv-2" and Table.RowCount(Typed) = Entry[rows] then Typed else error "Verify the immutable mart bundle before refresh",
-				    With_attribute_vi = Table.AddColumn(Accepted, "attribute_vi", each if [attribute] = "Production" then "Sản xuất" else if [attribute] = "Domestic Consumption" then "Tiêu dùng nội địa" else if [attribute] = "Exports" then "Xuất khẩu" else if [attribute] = "Imports" then "Nhập khẩu" else if [attribute] = "Ending Stocks" then "Tồn kho cuối kỳ" else [attribute], type text)
+				    Raw = fnQueryTrino("SELECT market_year, crop_year, geography_key, country, product_key, product, attribute, attribute_vi, unit, value, observation_present, aggregation_rule FROM iceberg.bi_serving.v_usda_psd"),
+				    Typed = Table.TransformColumnTypes(Raw, {{"market_year", Int64.Type}, {"crop_year", type text}, {"geography_key", type text}, {"country", type text}, {"product_key", type text}, {"product", type text}, {"attribute", type text}, {"attribute_vi", type text}, {"unit", type text}, {"value", type number}, {"observation_present", type logical}, {"aggregation_rule", type text}}, "en-US")
 				in
-				    With_attribute_vi
+				    Typed
+
+	annotation PBI_ResultType = Table
 

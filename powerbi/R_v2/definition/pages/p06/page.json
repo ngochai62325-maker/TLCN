@@ -1,7 +1,7 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/page/2.0.0/schema.json",
   "name": "p06",
-  "displayName": "Dự báo giá gạo",
+  "displayName": "6. Dự báo giá gạo",
   "displayOption": "FitToPage",
   "width": 1280,
   "height": 720

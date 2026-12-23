@@ -1,45 +1,45 @@
 table NSOSeasonal
-	lineageTag: 301cd93c-7649-4de9-ba7a-3aade96cbc65
+	lineageTag: 317a116d-b491-5cef-99e5-b180ecdd05b6
 
 	column year
 		dataType: int64
-		lineageTag: cf026675-44f7-4ba5-9c75-185c3bb4942a
+		lineageTag: 3158b7c8-aaff-5744-b475-f4216cc68ab6
 		summarizeBy: none
 		sourceColumn: year
 
 	column season
 		dataType: string
-		lineageTag: d7a0136e-cf21-4d4c-b736-a29320ba76c2
+		lineageTag: f9b5309c-d165-59ef-bc9b-ba7ecfbb1abc
 		summarizeBy: none
 		sourceColumn: season
 
 	column production_t
 		dataType: double
-		lineageTag: fe36976f-1c1b-43cd-ae3b-0046e0b7a73e
+		lineageTag: 6b0b88d0-dfc5-5505-bb87-546c25461840
 		summarizeBy: none
 		sourceColumn: production_t
 
 	column publication
 		dataType: string
-		lineageTag: 5616e2a7-8941-43cb-81f4-23fbe92188c4
+		lineageTag: 2fd9448b-6a8e-53bb-9735-7eaef61ec2c2
 		summarizeBy: none
 		sourceColumn: publication
 
 	column geography_scope
 		dataType: string
-		lineageTag: 769ec73a-fb97-4a55-ba2c-faa0972c9fa0
+		lineageTag: 5f6d3982-1b53-5cea-b331-af696b004298
 		summarizeBy: none
 		sourceColumn: geography_scope
 
 	column production_present
 		dataType: boolean
-		lineageTag: d96ca1f1-fd66-40c4-9f56-38934a7da1ad
+		lineageTag: f033280b-56ca-56a3-882e-1217675c4d80
 		summarizeBy: none
 		sourceColumn: production_present
 
 	column season_label_vi
 		dataType: string
-		lineageTag: 5d3b83bc-2020-4683-a713-436ae65fb6a0
+		lineageTag: b9327f0d-e847-5abc-87d8-e33502f2f2bd
 		summarizeBy: none
 		sourceColumn: season_label_vi
 
@@ -47,14 +47,10 @@ table NSOSeasonal
 		mode: import
 		source =
 				let
-				    Raw = Csv.Document(Web.Contents(ExportBaseUrl, [RelativePath="nso_national_seasonal.csv"]), [Delimiter=",", Columns=7, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
-				    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),
-				    Checked = if Table.ColumnNames(Headers) = {"year", "season", "production_t", "publication", "geography_scope", "production_present", "season_label_vi"} then Headers else error "CSV schema mismatch",
-				    Missing = Table.ReplaceValue(Checked, "", null, Replacer.ReplaceValue, Table.ColumnNames(Checked)),
-				    Typed = Table.TransformColumnTypes(Missing, {{"year", Int64.Type}, {"season", type text}, {"production_t", type number}, {"publication", type text}, {"geography_scope", type text}, {"production_present", type logical}, {"season_label_vi", type text}}, "en-US"),
-				    Manifest = Json.Document(Web.Contents(ExportBaseUrl, [RelativePath="export_manifest.json"])),
-				    Entry = Record.Field(Manifest[outputs], "nso_national_seasonal.csv"),
-				    Accepted = if Manifest[status] = "COMPLETE" and Manifest[format_version] = "powerbi-csv-2" and Table.RowCount(Typed) = Entry[rows] then Typed else error "Verify the immutable mart bundle before refresh"
+				    Raw = fnQueryTrino("SELECT year, season, production_t, publication, geography_scope, production_present, season_label_vi FROM iceberg.bi_serving.v_nso_national_seasonal"),
+				    Typed = Table.TransformColumnTypes(Raw, {{"year", Int64.Type}, {"season", type text}, {"production_t", type number}, {"publication", type text}, {"geography_scope", type text}, {"production_present", type logical}, {"season_label_vi", type text}}, "en-US")
 				in
-				    Accepted
+				    Typed
+
+	annotation PBI_ResultType = Table
 

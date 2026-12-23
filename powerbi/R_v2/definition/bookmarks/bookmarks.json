@@ -1,0 +1,35 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/bookmarksMetadata/1.0.0/schema.json",
+  "items": [
+    {
+      "name": "bm_p01_national"
+    },
+    {
+      "name": "bm_p01_provincial"
+    },
+    {
+      "name": "bm_p03_sua_comp"
+    },
+    {
+      "name": "bm_p03_sua_trend"
+    },
+    {
+      "name": "bm_p03_psd_bal"
+    },
+    {
+      "name": "bm_p03_psd_trade"
+    },
+    {
+      "name": "bm_p04_vn_bar"
+    },
+    {
+      "name": "bm_p04_vn_line"
+    },
+    {
+      "name": "bm_p06_step1"
+    },
+    {
+      "name": "bm_p06_mh2026"
+    }
+  ]
+}

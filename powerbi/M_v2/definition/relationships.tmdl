@@ -30,3 +30,7 @@ relationship d8613fec-8397-5470-b421-e597fe0214dc
 	fromColumn: VNQuote.date
 	toColumn: QuoteDate.Date
 
+relationship 1a0156dd-0bc8-5fc9-8085-bfb7245da6b2
+	fromColumn: NSOProvincial.year
+	toColumn: CalendarYear.Year
+

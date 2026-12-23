@@ -1,0 +1,44 @@
+table ParamVNMetric
+	lineageTag: d1e5828f-22e6-5fe4-a315-b35bec6b2245
+
+	column 'Chỉ số VN'
+		dataType: string
+		lineageTag: 914e297e-c6c0-59b4-80bb-cc20ff29daf6
+		summarizeBy: none
+		sourceColumn: [Value1]
+		sortByColumn: 'ParamVNMetric Order'
+
+		relatedColumnDetails
+			groupByColumn: 'ParamVNMetric Fields'
+
+	column 'ParamVNMetric Fields'
+		dataType: string
+		isHidden
+		lineageTag: e50113ec-aebf-5b31-b044-274f6389786d
+		summarizeBy: none
+		sourceColumn: [Value2]
+		sortByColumn: 'ParamVNMetric Order'
+
+		extendedProperty ParameterMetadata =
+				{
+				  "version": 3,
+				  "kind": 2
+				}
+
+	column 'ParamVNMetric Order'
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: d22cddf3-cdfb-5434-a8a6-f5b637bc27be
+		summarizeBy: sum
+		sourceColumn: [Value3]
+
+	partition ParamVNMetric = calculated
+		mode: import
+		source =
+				{
+				    ("Sản lượng (tấn)", NAMEOF('KeyMeasures'[V2 VN Sản lượng (tấn)]), 0),
+				    ("Diện tích (ha)", NAMEOF('KeyMeasures'[V2 VN Diện tích (ha)]), 1),
+				    ("Năng suất (kg/ha)", NAMEOF('KeyMeasures'[V2 VN Năng suất (kg/ha)]), 2)
+				}
+

@@ -1,52 +1,52 @@
 table ForecastPredictions
-	lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a1
+	lineageTag: d09c5513-310f-511a-aef9-002579600285
 
 	column month_key
 		dataType: int64
-		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a2
+		lineageTag: 4f297ea3-aef1-53f5-be71-1c0dac75a5fb
 		summarizeBy: none
 		sourceColumn: month_key
 
 	column model_name
 		dataType: string
-		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a3
+		lineageTag: 5bf1cade-e738-5530-9802-91d0bc9ad663
 		summarizeBy: none
 		sourceColumn: model_name
 
 	column split
 		dataType: string
-		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a4
+		lineageTag: 46235b03-3e16-5b48-a952-53eb10012a7c
 		summarizeBy: none
 		sourceColumn: split
 
 	column actual_usd_t
 		dataType: double
-		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a5
+		lineageTag: 6097e881-ffda-595c-a969-165de2ff4997
 		summarizeBy: none
 		sourceColumn: actual_usd_t
 
 	column predicted_usd_t
 		dataType: double
-		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a6
+		lineageTag: 85f7ff62-4e26-5587-b4c4-65ebfd526219
 		summarizeBy: none
 		sourceColumn: predicted_usd_t
 
 	column error_usd_t
 		dataType: double
-		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a7
+		lineageTag: beb39625-fb20-5bf2-81d6-7dcd6596922f
 		summarizeBy: none
 		sourceColumn: error_usd_t
 
 	column abs_pct_error
 		dataType: double
-		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a8
+		lineageTag: 9f8f16f1-5a41-58de-bdf6-12af9bd22250
 		summarizeBy: none
 		sourceColumn: abs_pct_error
 
 	column month_date
 		dataType: dateTime
 		formatString: yyyy-MM-dd
-		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890a9
+		lineageTag: 90da5a92-0586-50b4-adf8-f400a8d39d9e
 		summarizeBy: none
 		sourceColumn: month_date
 
@@ -54,7 +54,7 @@ table ForecastPredictions
 
 	column model_label_vi
 		dataType: string
-		lineageTag: f1a10001-4b5c-4d6e-9f01-1234567890aa
+		lineageTag: e982723a-2315-57ab-9959-e370dc3c9c28
 		summarizeBy: none
 		sourceColumn: model_label_vi
 
@@ -62,15 +62,10 @@ table ForecastPredictions
 		mode: import
 		source =
 				let
-				    Raw = Csv.Document(Web.Contents(ExportBaseUrl, [RelativePath="forecast/forecast_predictions.csv"]), [Delimiter=",", Columns=7, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),
-				    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),
-				    Checked = if Table.ColumnNames(Headers) = {"month_key", "model_name", "split", "actual_usd_t", "predicted_usd_t", "error_usd_t", "abs_pct_error"} then Headers else error "CSV schema mismatch",
-				    Missing = Table.ReplaceValue(Checked, "", null, Replacer.ReplaceValue, Table.ColumnNames(Checked)),
-				    Typed = Table.TransformColumnTypes(Missing, {{"month_key", Int64.Type}, {"model_name", type text}, {"split", type text}, {"actual_usd_t", type number}, {"predicted_usd_t", type number}, {"error_usd_t", type number}, {"abs_pct_error", type number}}, "en-US"),
-				    WithDate = Table.AddColumn(Typed, "month_date", each #date(Number.IntegerDivide([month_key], 100), Number.Mod([month_key], 100), 1), type date),
-				    WithModelVi = Table.AddColumn(WithDate, "model_label_vi", each if [model_name] = "naive" then "Naive (Baseline)" else if [model_name] = "sarima" then "SARIMA" else if [model_name] = "xgb_base" then "XGBoost Cơ bản" else if [model_name] = "xgb_competitor" then "XGBoost Đối thủ" else if [model_name] = "sarimax_exog" then "SARIMAX Ngoại sinh" else [model_name], type text)
+				    Raw = fnQueryTrino("SELECT month_key, month_date, model_name, model_label_vi, split, actual_usd_t, predicted_usd_t, error_usd_t, abs_pct_error FROM iceberg.bi_serving.forecast_predictions_1step"),
+				    Typed = Table.TransformColumnTypes(Raw, {{"month_key", Int64.Type}, {"month_date", type date}, {"model_name", type text}, {"model_label_vi", type text}, {"split", type text}, {"actual_usd_t", type number}, {"predicted_usd_t", type number}, {"error_usd_t", type number}, {"abs_pct_error", type number}}, "en-US")
 				in
-				    WithModelVi
+				    Typed
 
 	annotation PBI_ResultType = Table
 

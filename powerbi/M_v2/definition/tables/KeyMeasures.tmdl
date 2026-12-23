@@ -881,14 +881,17 @@ table KeyMeasures
 		formatString: #,0
 		lineageTag: d423778b-0bb2-5777-bccb-c4ad19425aa9
 
-	measure 'V2 VN Ref Sản lượng' = "Năm " & FORMAT(MAX(NSOAnnual[year]), "0") & " · Đơn vị: tấn"
-		lineageTag: efe46666-e4d8-55f8-a61f-f8030da4b457
+	measure 'V2 VN Ref Sản lượng' = VAR y1 = MINX(FILTER(ALLSELECTED(NSOAnnual), NOT ISBLANK(NSOAnnual[production_t])), NSOAnnual[year]) VAR y2 = MAXX(FILTER(ALLSELECTED(NSOAnnual), NOT ISBLANK(NSOAnnual[production_t])), NSOAnnual[year]) VAR v1 = CALCULATE(SUM(NSOAnnual[production_t]), REMOVEFILTERS(CalendarYear), NSOAnnual[year] = y1) VAR v2 = CALCULATE(SUM(NSOAnnual[production_t]), REMOVEFILTERS(CalendarYear), NSOAnnual[year] = y2) VAR pct = IF(y1 < y2 && v1 > 0, DIVIDE(v2 - v1, v1)) RETURN IF(NOT ISBLANK(pct), IF(pct >= 0, "▲ ", "▼ ") & FORMAT(pct, "+0.00%;-0.00%") & " (" & FORMAT(y1, "0") & "–" & FORMAT(y2, "0") & ")", "Năm " & FORMAT(y2, "0") & " · tấn")
+		formatString: @
+		lineageTag: 0cb95014-cb33-5787-8491-cd06516ddcd2
 
-	measure 'V2 VN Ref Diện tích' = "Năm " & FORMAT(MAX(NSOAnnual[year]), "0") & " · Đơn vị: ha"
-		lineageTag: 2d49ad47-ce3e-56ee-9375-497f3bbdf797
+	measure 'V2 VN Ref Diện tích' = VAR y1 = MINX(FILTER(ALLSELECTED(NSOAnnual), NOT ISBLANK(NSOAnnual[area_ha])), NSOAnnual[year]) VAR y2 = MAXX(FILTER(ALLSELECTED(NSOAnnual), NOT ISBLANK(NSOAnnual[area_ha])), NSOAnnual[year]) VAR v1 = CALCULATE(SUM(NSOAnnual[area_ha]), REMOVEFILTERS(CalendarYear), NSOAnnual[year] = y1) VAR v2 = CALCULATE(SUM(NSOAnnual[area_ha]), REMOVEFILTERS(CalendarYear), NSOAnnual[year] = y2) VAR pct = IF(y1 < y2 && v1 > 0, DIVIDE(v2 - v1, v1)) RETURN IF(NOT ISBLANK(pct), IF(pct >= 0, "▲ ", "▼ ") & FORMAT(pct, "+0.00%;-0.00%") & " (" & FORMAT(y1, "0") & "–" & FORMAT(y2, "0") & ")", "Năm " & FORMAT(y2, "0") & " · ha")
+		formatString: @
+		lineageTag: b5c4984f-6cfc-518c-a4d5-5403be3831b9
 
-	measure 'V2 VN Ref Năng suất' = "Năm " & FORMAT(MAX(NSOYield[year]), "0") & " · Đơn vị: kg/ha"
-		lineageTag: 3b9c773d-ab98-52dd-bc72-bdd1ffb0d3b0
+	measure 'V2 VN Ref Năng suất' = VAR y1 = MINX(FILTER(ALLSELECTED(NSOYield), NOT ISBLANK(NSOYield[yield_kg_ha])), NSOYield[year]) VAR y2 = MAXX(FILTER(ALLSELECTED(NSOYield), NOT ISBLANK(NSOYield[yield_kg_ha])), NSOYield[year]) VAR v1 = CALCULATE(MAX(NSOYield[yield_kg_ha]), REMOVEFILTERS(CalendarYear), NSOYield[year] = y1) VAR v2 = CALCULATE(MAX(NSOYield[yield_kg_ha]), REMOVEFILTERS(CalendarYear), NSOYield[year] = y2) VAR pct = IF(y1 < y2 && v1 > 0, DIVIDE(v2 - v1, v1)) RETURN IF(NOT ISBLANK(pct), IF(pct >= 0, "▲ ", "▼ ") & FORMAT(pct, "+0.00%;-0.00%") & " (" & FORMAT(y1, "0") & "–" & FORMAT(y2, "0") & ")", "Năm " & FORMAT(y2, "0") & " · kg/ha")
+		formatString: @
+		lineageTag: 446dbd50-fec8-5979-9245-19dfc787eec1
 
 	measure 'V2 VN Ref Đỉnh' = VAR pk = [V2 VN Sản lượng đỉnh] VAR py = CALCULATE(MAX(NSOAnnual[year]), FILTER(ALLSELECTED(NSOAnnual), NSOAnnual[production_t] = pk)) RETURN "So với đỉnh năm " & FORMAT(py, "0")
 		lineageTag: baeffd20-c277-51c0-8f41-714b51cbfc03
@@ -1101,6 +1104,258 @@ table KeyMeasures
 
 	measure 'V2 WB Ref Tháng thấp nhất' = VAR minP = MIN(WB[price_usd_t]) RETURN IF(NOT ISBLANK(minP), FORMAT(minP, "$#,0.00") & "/tấn", "")
 		lineageTag: a1b2c3d4-1006-4a06-8b06-1234567890d6
+
+	measure 'V2 VN Diện tích (ha)' = IF(HASONEVALUE(CalendarYear[Year]), SUM(NSOAnnual[area_ha]), SUM(NSOAnnual[area_ha]))
+		formatString: #,0
+		lineageTag: e8aad200-cffe-565c-9e60-6e75d721d531
+
+	measure 'V2 VN Năng suất (kg/ha)' = IF(HASONEVALUE(CalendarYear[Year]), MAX(NSOYield[yield_kg_ha]))
+		formatString: #,0
+		lineageTag: b34f1852-3dfe-56f0-9b6d-f2345fe15d66
+
+	measure 'V2 Tỉnh Năm mới nhất' = MAX(NSOProvincial[year])
+		formatString: 0
+		lineageTag: 76d766ac-14f1-57c1-a19a-6cad6f72c55d
+
+	measure 'V2 Tỉnh Sản lượng (tấn)' = SUM(NSOProvincial[production_t])
+		formatString: #,0
+		lineageTag: d7c7efb3-5903-5426-8146-3aaf866d2a91
+
+	measure 'V2 Tỉnh Diện tích (ha)' = SUM(NSOProvincial[area_ha])
+		formatString: #,0
+		lineageTag: 9871f5c1-59ab-5f15-8e77-69f25d36167d
+
+	measure 'V2 Tỉnh Năng suất (kg/ha)' = IF(HASONEVALUE(NSOProvincial[province_name_vi]) && HASONEVALUE(CalendarYear[Year]), MAX(NSOProvincial[yield_kg_ha]), DIVIDE(1000 * SUM(NSOProvincial[production_t]), SUM(NSOProvincial[area_ha])))
+		formatString: #,0
+		lineageTag: 824ef428-d9e5-56cf-aba8-c581f444b585
+
+	measure 'V2 Tỉnh Sản lượng năm mới nhất' = VAR y = MAX(NSOProvincial[year]) RETURN CALCULATE(SUM(NSOProvincial[production_t]), REMOVEFILTERS(CalendarYear), NSOProvincial[year] = y, NSOProvincial[geo_level] = "province")
+		formatString: #,0
+		lineageTag: a8dd8674-0fa6-5170-9dea-85893e0f0057
+
+	measure 'V2 Tỉnh Diện tích năm mới nhất' = VAR y = MAX(NSOProvincial[year]) RETURN CALCULATE(SUM(NSOProvincial[area_ha]), REMOVEFILTERS(CalendarYear), NSOProvincial[year] = y, NSOProvincial[geo_level] = "province")
+		formatString: #,0
+		lineageTag: 995604e8-8229-5b99-bfbf-f6ced4c4a609
+
+	measure 'V2 Tỉnh Năng suất năm mới nhất' = VAR y = MAX(NSOProvincial[year]) RETURN CALCULATE(IF(HASONEVALUE(NSOProvincial[province_name_vi]), MAX(NSOProvincial[yield_kg_ha]), DIVIDE(1000 * SUM(NSOProvincial[production_t]), SUM(NSOProvincial[area_ha]))), REMOVEFILTERS(CalendarYear), NSOProvincial[year] = y, NSOProvincial[geo_level] = "province")
+		formatString: #,0
+		lineageTag: 5dc96724-7b25-5331-a2a3-2fe7e3384dfa
+
+	measure 'V2 Vùng Sản lượng năm mới nhất' = VAR y = MAX(NSOProvincial[year]) RETURN CALCULATE(SUM(NSOProvincial[production_t]), REMOVEFILTERS(CalendarYear), NSOProvincial[year] = y, NSOProvincial[geo_level] = "region")
+		formatString: #,0
+		lineageTag: b5a72203-ad45-5a4a-85fc-e1330aa03385
+
+	measure 'V2 Tỉnh Tỷ trọng SL (%)' = VAR cur = [V2 Tỉnh Sản lượng năm mới nhất] VAR tot = CALCULATE([V2 Tỉnh Sản lượng năm mới nhất], ALLSELECTED(NSOProvincial[province_name_vi])) RETURN DIVIDE(cur, tot)
+		formatString: 0.00%
+		lineageTag: d652faae-1089-5ea0-90d2-34cb07fbc188
+
+	measure 'V2 Tỉnh Dẫn đầu SL' = VAR y = MAX(NSOProvincial[year]) VAR tbl = CALCULATETABLE(SUMMARIZE(NSOProvincial, NSOProvincial[province_name_vi], "val", SUM(NSOProvincial[production_t])), REMOVEFILTERS(CalendarYear), NSOProvincial[year] = y, NSOProvincial[geo_level] = "province") VAR top1 = TOPN(1, tbl, [val], DESC) RETURN MAXX(top1, NSOProvincial[province_name_vi])
+		formatString: @
+		lineageTag: a1b41940-c874-5a29-ba23-fc09830d95fd
+
+	measure 'V2 Tỉnh Ref Dẫn đầu SL' = VAR y = MAX(NSOProvincial[year]) VAR tbl = CALCULATETABLE(SUMMARIZE(NSOProvincial, NSOProvincial[province_name_vi], "val", SUM(NSOProvincial[production_t])), REMOVEFILTERS(CalendarYear), NSOProvincial[year] = y, NSOProvincial[geo_level] = "province") VAR v = MAXX(tbl, [val]) RETURN "Năm " & FORMAT(y, "0") & " · " & FORMAT(DIVIDE(v, 1000000), "#,0.00") & " tr tấn"
+		formatString: @
+		lineageTag: c82aeaf1-63b8-5d3c-ac27-e2aebdbbb224
+
+	measure 'V2 Tỉnh Dẫn đầu NS' = VAR y = MAX(NSOProvincial[year]) VAR tbl = CALCULATETABLE(SUMMARIZE(NSOProvincial, NSOProvincial[province_name_vi], "val", MAX(NSOProvincial[yield_kg_ha])), REMOVEFILTERS(CalendarYear), NSOProvincial[year] = y, NSOProvincial[geo_level] = "province") VAR top1 = TOPN(1, tbl, [val], DESC) RETURN MAXX(top1, NSOProvincial[province_name_vi])
+		formatString: @
+		lineageTag: aa0e361d-62b4-5d5a-94f6-c310b03430a1
+
+	measure 'V2 Tỉnh Ref Dẫn đầu NS' = VAR y = MAX(NSOProvincial[year]) VAR tbl = CALCULATETABLE(SUMMARIZE(NSOProvincial, NSOProvincial[province_name_vi], "val", MAX(NSOProvincial[yield_kg_ha])), REMOVEFILTERS(CalendarYear), NSOProvincial[year] = y, NSOProvincial[geo_level] = "province") VAR v = MAXX(tbl, [val]) RETURN FORMAT(v, "#,0") & " kg/ha"
+		formatString: @
+		lineageTag: 2bb43b65-99ed-5798-84e6-b04684f93170
+
+	measure 'V2 Tỉnh Số lượng' = VAR y = MAX(NSOProvincial[year]) RETURN CALCULATE(DISTINCTCOUNT(NSOProvincial[province_name_vi]), REMOVEFILTERS(CalendarYear), NSOProvincial[year] = y, NSOProvincial[geo_level] = "province")
+		formatString: #,0
+		lineageTag: 39507afd-4a14-5a0f-bbee-0e752ceeb7bc
+
+	measure 'V2 Tỉnh Ref Năm' = "Năm " & FORMAT(MAX(NSOProvincial[year]), "0") & " · " & FORMAT([V2 Tỉnh Số lượng], "#,0") & " tỉnh/TP"
+		formatString: @
+		lineageTag: a3582b11-65ea-56a3-8317-e428dd3109ff
+
+	measure 'V2 FAO Tổng diện tích (ha)' = SUM(FAO[area_ha])
+		formatString: #,0
+		lineageTag: d6392e68-274f-5d43-88e3-6ff144cf32a6
+
+	measure 'V2 FAO Tăng trưởng diện tích (%)' = VAR y1 = MIN(FAO[year]) VAR y2 = MAX(FAO[year]) VAR v1 = CALCULATE(SUM(FAO[area_ha]), REMOVEFILTERS(CalendarYear), FAO[year] = y1) VAR v2 = CALCULATE(SUM(FAO[area_ha]), REMOVEFILTERS(CalendarYear), FAO[year] = y2) RETURN IF(y1 < y2 && v1 > 0, DIVIDE(v2 - v1, v1))
+		formatString: +0.00%;-0.00%;0.00%
+		lineageTag: 00bb3c87-78c2-5777-b58e-04e3906438d0
+
+	measure 'V2 FAO Tăng trưởng năng suất (%)' = VAR y1 = MIN(FAO[year]) VAR y2 = MAX(FAO[year]) VAR v1 = CALCULATE(DIVIDE(1000 * SUM(FAO[paired_production_t]), SUM(FAO[paired_area_ha])), REMOVEFILTERS(CalendarYear), FAO[year] = y1) VAR v2 = CALCULATE(DIVIDE(1000 * SUM(FAO[paired_production_t]), SUM(FAO[paired_area_ha])), REMOVEFILTERS(CalendarYear), FAO[year] = y2) RETURN IF(y1 < y2 && v1 > 0, DIVIDE(v2 - v1, v1))
+		formatString: +0.00%;-0.00%;0.00%
+		lineageTag: efad526c-0993-5bf0-9853-78efeaaaacf4
+
+	measure 'V2 FAO Ref Sản lượng' = VAR pct = [V2 FAO Tăng trưởng sản lượng (%)] VAR y1 = MIN(FAO[year]) VAR y2 = MAX(FAO[year]) RETURN IF(NOT ISBLANK(pct), IF(pct >= 0, "▲ ", "▼ ") & FORMAT(pct, "+0.00%;-0.00%") & " (" & FORMAT(y1, "0") & "–" & FORMAT(y2, "0") & ")", "Năm " & FORMAT(y2, "0") & " · CPC 0113")
+		formatString: @
+		lineageTag: 24d9255d-3a06-51f8-ad64-01452c0d741c
+
+	measure 'V2 FAO Ref Diện tích' = VAR pct = [V2 FAO Tăng trưởng diện tích (%)] VAR y1 = MIN(FAO[year]) VAR y2 = MAX(FAO[year]) RETURN IF(NOT ISBLANK(pct), IF(pct >= 0, "▲ ", "▼ ") & FORMAT(pct, "+0.00%;-0.00%") & " (" & FORMAT(y1, "0") & "–" & FORMAT(y2, "0") & ")", "Năm " & FORMAT(y2, "0") & " · ha")
+		formatString: @
+		lineageTag: 06cebc77-b0ef-55d8-975d-544389dec076
+
+	measure 'V2 FAO Ref Năng suất' = VAR pct = [V2 FAO Tăng trưởng năng suất (%)] VAR y1 = MIN(FAO[year]) VAR y2 = MAX(FAO[year]) RETURN IF(NOT ISBLANK(pct), IF(pct >= 0, "▲ ", "▼ ") & FORMAT(pct, "+0.00%;-0.00%") & " (" & FORMAT(y1, "0") & "–" & FORMAT(y2, "0") & ")", "Năm " & FORMAT(y2, "0") & " · kg/ha")
+		formatString: @
+		lineageTag: 96a5d032-0fb9-57c5-95e7-3d2a58748294
+
+	measure 'V2 SUA Tiêu dùng theo năm' = CALCULATE(SUM(SUA[value_t]), SUA[metric] = "food_supply_quantity_t")
+		formatString: #,0
+		lineageTag: d0edcb36-aa2d-54a2-97d4-a349f6545dbf
+
+	measure 'V2 SUA Tồn kho đầu kỳ theo năm' = CALCULATE(SUM(SUA[value_t]), SUA[metric] = "opening_stocks_t")
+		formatString: #,0
+		lineageTag: 613b57bf-7069-5d0d-af44-8386c579b414
+
+	measure 'V2 SUA Ref Tiêu dùng' = VAR y1 = MIN(SUA[year]) VAR y2 = MAX(SUA[year]) VAR v1 = CALCULATE(SUM(SUA[value_t]), REMOVEFILTERS(SUA[year]), SUA[year] = y1, SUA[metric] = "food_supply_quantity_t") VAR v2 = CALCULATE(SUM(SUA[value_t]), REMOVEFILTERS(SUA[year]), SUA[year] = y2, SUA[metric] = "food_supply_quantity_t") VAR pct = IF(y1 < y2 && v1 > 0, DIVIDE(v2 - v1, v1)) RETURN IF(NOT ISBLANK(pct), IF(pct >= 0, "▲ ", "▼ ") & FORMAT(pct, "+0.00%;-0.00%") & " (" & FORMAT(y1, "0") & "–" & FORMAT(y2, "0") & ")", "FAOSTAT SUA · " & FORMAT(y2, "0"))
+		formatString: @
+		lineageTag: cf447a10-7a4a-554f-a6c3-22fd42258adf
+
+	measure 'V2 SUA Ref Tồn kho' = VAR y1 = MIN(SUA[year]) VAR y2 = MAX(SUA[year]) VAR v1 = CALCULATE(SUM(SUA[value_t]), REMOVEFILTERS(SUA[year]), SUA[year] = y1, SUA[metric] = "opening_stocks_t") VAR v2 = CALCULATE(SUM(SUA[value_t]), REMOVEFILTERS(SUA[year]), SUA[year] = y2, SUA[metric] = "opening_stocks_t") VAR pct = IF(y1 < y2 && v1 > 0, DIVIDE(v2 - v1, v1)) RETURN IF(NOT ISBLANK(pct), IF(pct >= 0, "▲ ", "▼ ") & FORMAT(pct, "+0.00%;-0.00%") & " (" & FORMAT(y1, "0") & "–" & FORMAT(y2, "0") & ")", "FAOSTAT SUA · " & FORMAT(y2, "0"))
+		formatString: @
+		lineageTag: 9b291d78-ffc4-527f-b94f-66406ba24825
+
+	measure 'V2 PSD Sản lượng năm mới nhất' = VAR my = MAX(PSD[market_year]) RETURN CALCULATE(SUM(PSD[value]), REMOVEFILTERS(PSD[market_year]), PSD[market_year] = my, PSD[attribute] = "Production")
+		formatString: #,0
+		lineageTag: cdc453e1-8fe9-5c22-83d7-ec1fe43d02fc
+
+	measure 'V2 PSD Ref Tồn kho' = VAR y1 = MAX(2010, MIN(PSD[market_year])) VAR y2 = MAX(PSD[market_year]) VAR v1 = CALCULATE(SUM(PSD[value]), REMOVEFILTERS(PSD[market_year]), PSD[market_year] = y1, PSD[attribute] = "Ending Stocks") VAR v2 = CALCULATE(SUM(PSD[value]), REMOVEFILTERS(PSD[market_year]), PSD[market_year] = y2, PSD[attribute] = "Ending Stocks") VAR pct = IF(y1 < y2 && v1 > 0, DIVIDE(v2 - v1, v1)) RETURN IF(NOT ISBLANK(pct), IF(pct >= 0, "▲ ", "▼ ") & FORMAT(pct, "+0.00%;-0.00%") & " (MY " & FORMAT(y1, "0") & "–" & FORMAT(y2, "0") & ")", "MY " & FORMAT(y2, "0"))
+		formatString: @
+		lineageTag: db6bd5d5-95a6-53c2-bcbb-c5ffbbca10ff
+
+	measure 'V2 PSD Ref Sản lượng' = VAR y1 = MAX(2010, MIN(PSD[market_year])) VAR y2 = MAX(PSD[market_year]) VAR v1 = CALCULATE(SUM(PSD[value]), REMOVEFILTERS(PSD[market_year]), PSD[market_year] = y1, PSD[attribute] = "Production") VAR v2 = CALCULATE(SUM(PSD[value]), REMOVEFILTERS(PSD[market_year]), PSD[market_year] = y2, PSD[attribute] = "Production") VAR pct = IF(y1 < y2 && v1 > 0, DIVIDE(v2 - v1, v1)) RETURN IF(NOT ISBLANK(pct), IF(pct >= 0, "▲ ", "▼ ") & FORMAT(pct, "+0.00%;-0.00%") & " (MY " & FORMAT(y1, "0") & "–" & FORMAT(y2, "0") & ")", "MY " & FORMAT(y2, "0"))
+		formatString: @
+		lineageTag: b2df6033-615c-54ee-a87b-1794534f8b45
+
+	measure 'V2 PSD Sản lượng theo năm' = CALCULATE(SUM(PSD[value]), PSD[attribute] = "Production")
+		formatString: #,0
+		lineageTag: 736cd7cb-0bb3-5d5a-873b-9aa98b982274
+
+	measure 'V2 PSD Tiêu dùng theo năm' = CALCULATE(SUM(PSD[value]), PSD[attribute] = "Domestic Consumption")
+		formatString: #,0
+		lineageTag: 741f0afd-2bf6-5def-bf18-400bd795bd2f
+
+	measure 'V2 PSD Tồn kho theo năm' = CALCULATE(SUM(PSD[value]), PSD[attribute] = "Ending Stocks")
+		formatString: #,0
+		lineageTag: 062a7115-a359-5ef8-8d5c-824a6587d00c
+
+	measure 'V2 VN Giá tối thiểu (VND/kg)' = MIN(VNQuote[price_vnd_kg])
+		formatString: #,0
+		lineageTag: d8167e4c-006c-503d-96e8-5cda22bac2ad
+
+	measure 'V2 VN Số ngày báo giá' = DISTINCTCOUNT(VNQuote[date])
+		formatString: #,0
+		lineageTag: d9049fc2-c4ad-5feb-ac71-fc1d4cbfba61
+
+	measure 'V2 VN Biên độ giá (VND/kg)' = IF(COUNTROWS(VNQuote) > 0, FORMAT(MIN(VNQuote[price_vnd_kg]), "#,0") & "–" & FORMAT(MAX(VNQuote[price_vnd_kg]), "#,0"), "Không có")
+		formatString: @
+		lineageTag: 18ddb766-eed8-57e5-8f3a-49bc080bed67
+
+	measure 'V2 VN Ref Biên độ' = FORMAT(DISTINCTCOUNT(VNQuote[date]), "#,0") & " ngày · VND/kg"
+		formatString: @
+		lineageTag: a894442e-81f9-5a5b-afa1-aa975a671963
+
+	measure 'V2 VN Giá ngày (VND/kg)' = AVERAGE(VNQuote[price_vnd_kg])
+		formatString: #,0
+		lineageTag: ce94f247-56c4-570e-93bd-6bd46fe68f76
+
+	measure 'V2 WB Ref Volatility' = VAR mv = MAX(WB[volatility_12m_pct]) VAR dt = MAXX(FILTER(WB, WB[volatility_12m_pct] = mv), WB[month_date]) RETURN IF(NOT ISBLANK(dt), "Đỉnh " & FORMAT(dt, "MM/yyyy") & " · rủi ro 12T", "Biến động trượt 12T")
+		formatString: @
+		lineageTag: d3bc2bb8-cd3d-52ae-9ec6-383c38957909
+
+	measure 'V2 TM Tỷ trọng kim ngạch (%)' = DIVIDE(SUM(Trade[value_usd]), CALCULATE(SUM(Trade[value_usd]), ALLSELECTED(Trade[partner_name_vi])))
+		formatString: 0.0%
+		lineageTag: a85b9aad-9593-5a2d-a442-95c051a29c6e
+
+	measure 'V2 TM Tăng trưởng khối lượng (%)' = VAR y1 = MINX(ALLSELECTED(CalendarYear[Year]), CalendarYear[Year]) VAR y2 = MAXX(ALLSELECTED(CalendarYear[Year]), CalendarYear[Year]) VAR v1 = CALCULATE(SUM(Trade[quantity_t]), REMOVEFILTERS(CalendarYear), CalendarYear[Year] = y1) VAR v2 = CALCULATE(SUM(Trade[quantity_t]), REMOVEFILTERS(CalendarYear), CalendarYear[Year] = y2) RETURN IF(y1 < y2 && v1 > 0, DIVIDE(v2 - v1, v1))
+		formatString: +0.00%;-0.00%;0.00%
+		lineageTag: 7afe77a3-3b04-5fbc-b133-45823734d8c8
+
+	measure 'V2 TM Tăng trưởng đơn giá (%)' = VAR y1 = MINX(ALLSELECTED(CalendarYear[Year]), CalendarYear[Year]) VAR y2 = MAXX(ALLSELECTED(CalendarYear[Year]), CalendarYear[Year]) VAR u1 = CALCULATE(DIVIDE(SUM(Trade[paired_value_usd]), SUM(Trade[paired_quantity_t])), REMOVEFILTERS(CalendarYear), CalendarYear[Year] = y1) VAR u2 = CALCULATE(DIVIDE(SUM(Trade[paired_value_usd]), SUM(Trade[paired_quantity_t])), REMOVEFILTERS(CalendarYear), CalendarYear[Year] = y2) RETURN IF(y1 < y2 && u1 > 0, DIVIDE(u2 - u1, u1))
+		formatString: +0.00%;-0.00%;0.00%
+		lineageTag: e8cabded-5c66-51af-9758-8d39b1f3c090
+
+	measure 'V2 DB MH MAPE (%)' = AVERAGE(ForecastMultiHorizonMetrics[mape])
+		formatString: 0.00"%"
+		lineageTag: 377fa0e7-a249-5f7c-8d88-bc8677778f8e
+
+	measure 'V2 DB MH MAE (USD/t)' = AVERAGE(ForecastMultiHorizonMetrics[mae])
+		formatString: #,0.00
+		lineageTag: 0d839926-fb4f-5ff1-bb34-0e7e69e4bdde
+
+	measure 'V2 DB MH RMSE (USD/t)' = AVERAGE(ForecastMultiHorizonMetrics[rmse])
+		formatString: #,0.00
+		lineageTag: b5a004dc-42a4-556a-9b15-0c9c98b38c6c
+
+	measure 'V2 DB MH MASE' = AVERAGE(ForecastMultiHorizonMetrics[mase_vs_naive_h])
+		formatString: 0.000
+		lineageTag: ed5fff54-9cdb-55f4-9b92-44cfa51f8d8b
+
+	measure 'V2 DB 2026 Dự báo (USD/t)' = AVERAGE(ForecastFuture2026[predicted_usd_t])
+		formatString: $#,0.00
+		lineageTag: 87bd15b5-c097-515e-83bd-dbe8d1730794
+
+	measure 'V2 DB 2026 Cận dưới 95%' = AVERAGE(ForecastFuture2026[lower_95])
+		formatString: $#,0.00
+		lineageTag: eecb66bf-46f2-58e0-ade5-4ee764de379a
+
+	measure 'V2 DB 2026 Cận trên 95%' = AVERAGE(ForecastFuture2026[upper_95])
+		formatString: $#,0.00
+		lineageTag: 8c9166fe-e51d-585f-8686-ded641f96abe
+
+	measure 'V2 DB 2026 Giá TB 6T' = CALCULATE(AVERAGE(ForecastFuture2026[predicted_usd_t]), ForecastFuture2026[model_name] = "sarimax_exog", ForecastFuture2026[strategy] = "direct")
+		formatString: $#,0.00
+		lineageTag: ae4b26a9-378f-5512-a7a1-54f0a5921d89
+
+	measure 'V2 DB 2026 Ref Khoảng 95%' = VAR lo = CALCULATE(MIN(ForecastFuture2026[lower_95]), ForecastFuture2026[model_name] = "sarimax_exog", ForecastFuture2026[strategy] = "direct") VAR hi = CALCULATE(MAX(ForecastFuture2026[upper_95]), ForecastFuture2026[model_name] = "sarimax_exog", ForecastFuture2026[strategy] = "direct") RETURN "95% CI: " & FORMAT(lo, "$#,0") & "–" & FORMAT(hi, "$#,0")
+		formatString: @
+		lineageTag: 47b2d2f7-096b-5615-a4e0-3fd932f27123
+
+	measure 'V2 DB MH MAPE h=3' = CALCULATE(AVERAGE(ForecastMultiHorizonMetrics[mape]), ForecastMultiHorizonMetrics[horizon] = 3, ForecastMultiHorizonMetrics[model_name] = "sarimax_exog", ForecastMultiHorizonMetrics[strategy] = "direct", ForecastMultiHorizonMetrics[eval_period] = "2023-2025")
+		formatString: 0.00"%"
+		lineageTag: ec766ef8-bc3c-5092-a426-2d66910c9025
+
+	measure 'V2 DB MH MAPE h=6' = CALCULATE(AVERAGE(ForecastMultiHorizonMetrics[mape]), ForecastMultiHorizonMetrics[horizon] = 6, ForecastMultiHorizonMetrics[model_name] = "sarimax_exog", ForecastMultiHorizonMetrics[strategy] = "direct", ForecastMultiHorizonMetrics[eval_period] = "2023-2025")
+		formatString: 0.00"%"
+		lineageTag: 2e12cfda-b891-5644-a15a-08bc99ea515a
+
+	measure 'V2 DB MH Ref h=6' = "h=6: " & FORMAT([V2 DB MH MAPE h=6], "0.00") & "% · SARIMAX"
+		formatString: @
+		lineageTag: aa57fc63-73ac-5a71-828a-3a5c17362221
+
+	measure 'V2 DB Direct Win Rate' = VAR d = CALCULATE(COUNTROWS(ForecastDirectVsRecursive), ForecastDirectVsRecursive[winner] = "direct") VAR tot = CALCULATE(COUNTROWS(ForecastDirectVsRecursive), ForecastDirectVsRecursive[winner] IN {"direct","recursive"}) RETURN IF(tot > 0, FORMAT(d, "0") & "/" & FORMAT(tot, "0") & " kèo", "—")
+		formatString: @
+		lineageTag: 815ac9c9-3956-5901-aa51-933b6fe4e5fe
+
+	measure 'V2 DB Direct Win Ref' = VAR r = CALCULATE(COUNTROWS(ForecastDirectVsRecursive), ForecastDirectVsRecursive[winner] = "recursive") RETURN "Direct thắng · Recursive: " & FORMAT(r, "0")
+		formatString: @
+		lineageTag: ce4a9cae-8dd5-57a3-b67e-70569653ea7c
+
+	measure 'V2 DB DVR Direct MAE' = AVERAGE(ForecastDirectVsRecursive[direct_mae])
+		formatString: #,0.00
+		lineageTag: e9507cb9-25af-5d2c-ab0f-d797012887b3
+
+	measure 'V2 DB DVR Recursive MAE' = AVERAGE(ForecastDirectVsRecursive[recursive_mae])
+		formatString: #,0.00
+		lineageTag: 87f2d5a6-11a4-5945-8581-43f67c3fde0f
+
+	measure 'V2 DB MH MAPE SARIMAX' = CALCULATE(AVERAGE(ForecastMultiHorizonMetrics[mape]), ForecastMultiHorizonMetrics[model_name] = "sarimax_exog")
+		formatString: 0.00"%"
+		lineageTag: 05e8990d-4e60-5886-aa05-20555c9b6b1a
+
+	measure 'V2 DB MH MAPE XGB Đối thủ' = CALCULATE(AVERAGE(ForecastMultiHorizonMetrics[mape]), ForecastMultiHorizonMetrics[model_name] = "xgb_competitor")
+		formatString: 0.00"%"
+		lineageTag: 4b124344-684a-5748-a7b7-def1eadfc654
+
+	measure 'V2 DB MH MAPE Naive' = CALCULATE(AVERAGE(ForecastMultiHorizonMetrics[mape]), ForecastMultiHorizonMetrics[model_name] = "naive")
+		formatString: 0.00"%"
+		lineageTag: 360fa5dc-d9ef-53dd-808c-5621e93c8375
+
+	measure 'V2 DB MH MAPE SARIMA' = CALCULATE(AVERAGE(ForecastMultiHorizonMetrics[mape]), ForecastMultiHorizonMetrics[model_name] = "sarima")
+		formatString: 0.00"%"
+		lineageTag: 8b96b1f7-73be-57c5-99b2-3aa26c60607a
+
+	measure 'V2 DB MH MAPE XGB Cơ bản' = CALCULATE(AVERAGE(ForecastMultiHorizonMetrics[mape]), ForecastMultiHorizonMetrics[model_name] = "xgb_base")
+		formatString: 0.00"%"
+		lineageTag: f7314004-efc6-5fd4-85df-9bb11c266d22
 
 	column _placeholder
 		dataType: string
