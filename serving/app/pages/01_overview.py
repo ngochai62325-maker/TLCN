@@ -13,7 +13,12 @@ from ui.cache import (
     get_config,
     run_safe_query,
 )
-from ui.components import fmt_num, render_download_csv, render_guardrail_note
+from ui.components import fmt_int, fmt_num, render_dataframe, render_download_csv, render_guardrail_note
+
+_GROUP_LABELS = {
+    "Phân tích Gold (v_*)": "Phân tích Gold",
+    "Dự báo giá gạo (forecast_*)": "Dự báo giá gạo",
+}
 
 cfg = get_config()
 st.title("Tổng quan TLCN Rice Lakehouse")
@@ -36,7 +41,7 @@ trade = run_safe_query(cached_trade_bilateral, direction="export")
 fc26 = run_safe_query(cached_forecast_future_2026, strategy="direct")
 
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("Bảng bi_serving sẵn sàng", f"{ready_count}/{total_tables}", f"{total_rows:,} dòng".replace(",", "."))
+c1.metric("Bảng bi_serving sẵn sàng", f"{ready_count}/{total_tables}", fmt_int(total_rows, " dòng"))
 
 if nso is not None and not nso.empty:
     valid_nso = nso.dropna(subset=["production_t"]).sort_values("year")
@@ -58,8 +63,8 @@ if wb is not None and not wb.empty:
         last_vn5 = vn5.iloc[-1]
         mk = str(int(last_vn5["month_key"]))
         c3.metric(
-            f"Giá gạo VN 5% ({mk[:4]}-{mk[4:6]})",
-            fmt_num(last_vn5["price_usd_t"], 1, " USD/t"),
+            f"Giá gạo VN 5% ({mk[4:6]}/{mk[:4]})",
+            fmt_num(last_vn5["price_usd_t"], 1, " USD/tấn"),
             fmt_num(last_vn5["monthly_change_pct"], 1, "% MoM") if pd.notna(last_vn5["monthly_change_pct"]) else None,
         )
     else:
@@ -73,14 +78,14 @@ if trade is not None and not trade.empty:
     c4.metric(
         f"Kim ngạch XK gạo VN ({latest_yr})",
         fmt_num(yr_exp / 1e9, 2, " tỷ USD"),
-        "FAOSTAT Bilateral (CPC 23161.02)",
+        "FAOSTAT song phương (CPC 23161.02)",
     )
 elif fc26 is not None and not fc26.empty:
     sarimax_26 = fc26[fc26["model_name"] == "sarimax_exog"].sort_values("horizon")
     if not sarimax_26.empty:
         c4.metric(
             "Dự báo SARIMAX (01/2026)",
-            fmt_num(sarimax_26.iloc[0]["predicted_usd_t"], 1, " USD/t"),
+            fmt_num(sarimax_26.iloc[0]["predicted_usd_t"], 1, " USD/tấn"),
         )
     else:
         c4.metric("Kim ngạch XK gạo VN", "—")
@@ -90,25 +95,28 @@ else:
 st.divider()
 st.subheader("Trạng thái 17 bảng phục vụ (`iceberg.bi_serving`)")
 
+inv_display = inv.copy()
+inv_display["group_vi"] = inv_display["group"].map(lambda g: _GROUP_LABELS.get(g, g))
+group_options = sorted(inv_display["group_vi"].unique().tolist())
+
 f_group = st.multiselect(
     "Lọc nhóm bảng",
-    options=sorted(inv["group"].unique().tolist()),
-    default=sorted(inv["group"].unique().tolist()),
+    options=group_options,
+    default=group_options,
 )
-inv_view = inv[inv["group"].isin(f_group)].copy() if f_group else inv.copy()
+inv_view = inv_display[inv_display["group_vi"].isin(f_group)].copy() if f_group else inv_display.copy()
 
-st.dataframe(
+render_dataframe(
     inv_view,
-    use_container_width=True,
-    hide_index=True,
+    column_order=["table_name", "group_vi", "status", "row_count"],
     column_config={
-        "table_name": "Tên bảng",
-        "group": "Nhóm",
-        "status": "Trạng thái",
-        "row_count": st.column_config.NumberColumn("Số dòng", format="%d"),
+        "table_name": st.column_config.TextColumn("Tên bảng", width="medium"),
+        "group_vi": st.column_config.TextColumn("Nhóm", width="small"),
+        "status": st.column_config.TextColumn("Trạng thái", width="small"),
+        "row_count": st.column_config.NumberColumn("Số dòng", format="%,d", width="small"),
     },
 )
-render_download_csv(inv_view, "bi_serving_inventory.csv", key="dl_inventory")
+render_download_csv(inv_view.drop(columns=["group_vi"]), "bi_serving_inventory.csv", key="dl_inventory")
 render_guardrail_note(
     "Mọi trang đều tách riêng cấp địa lý (tỉnh/vùng/quốc gia), niên vụ (USDA MY) với năm dương lịch (NSO/FAO), "
     "không cộng dồn tồn kho qua thời gian và dùng tỷ số của tổng cặp hợp lệ cho năng suất/đơn giá gia quyền."

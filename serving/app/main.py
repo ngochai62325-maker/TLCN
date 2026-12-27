@@ -29,9 +29,9 @@ pages = {
         st.Page("pages/05_prices.py", title="Giá Quốc tế & Nội địa", icon=":material/payments:"),
         st.Page("pages/06_trade.py", title="Thương mại Song phương VN", icon=":material/local_shipping:"),
     ],
-    "Dự báo Giá gạo 1–6T & Kiểm định": [
+    "Dự báo Giá gạo 1–6T": [
         st.Page("pages/07_forecast_1step.py", title="Dự báo 1-bước & So sánh Mô hình", icon=":material/show_chart:"),
-        st.Page("pages/08_forecast_multi_horizon.py", title="Đa bước 1–6T, 2026 & DQ19", icon=":material/verified:"),
+        st.Page("pages/08_forecast_multi_horizon.py", title="Dự báo Đa bước 1–6T & 2026", icon=":material/timeline:"),
     ],
 }
 
@@ -51,7 +51,7 @@ with st.sidebar:
         error_id = log_exception(logger, "sidebar.health_check", exc)
         st.error(f"Trino chưa kết nối (Mã lỗi: `{error_id}`)", icon=":material/error:")
 
-    if st.button("Làm mới dữ liệu (Xóa cache)", use_container_width=True):
+    if st.button("Làm mới dữ liệu (Xóa cache)", width="stretch"):
         st.cache_data.clear()
         st.rerun()
 

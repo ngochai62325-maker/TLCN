@@ -12,6 +12,7 @@ import pandas as pd
 
 try:
     from config import ServingConfig
+    from services import labels
     from services.db import (
         FORECAST_TABLES,
         GOLD_VIEW_TABLES,
@@ -21,6 +22,7 @@ try:
     )
 except ImportError:
     from serving.app.config import ServingConfig
+    from serving.app.services import labels
     from serving.app.services.db import (
         FORECAST_TABLES,
         GOLD_VIEW_TABLES,
@@ -33,6 +35,13 @@ _ALLOWED_GEO_LEVELS = frozenset({"province", "region"})
 _ALLOWED_DIRECTIONS = frozenset({"export", "import"})
 _ALLOWED_STRATEGIES = frozenset({"direct", "recursive"})
 _ALLOWED_SERIES_GROUPS = frozenset({"Gạo chuẩn quốc tế", "Vật tư & Năng lượng"})
+_NSO_SEASON_ORDER = ("annual", "winter_spring", "summer_autumn_autumn_winter", "main_season")
+_NSO_DEFAULT_SEASONS: list[tuple[str, str]] = [
+    ("annual", "Cả năm"),
+    ("winter_spring", "Đông xuân"),
+    ("summer_autumn_autumn_winter", "Hè thu và Thu đông"),
+    ("main_season", "Vụ mùa"),
+]
 
 
 def _append_range(
@@ -160,6 +169,44 @@ def get_nso_reported_yield(
     return execute_query(conn, sql, params)
 
 
+def get_nso_provincial_options(conn: Any, cfg: ServingConfig) -> dict[str, Any]:
+    """Lấy khoảng năm và các mùa vụ thực sự tồn tại trong `v_nso_provincial` theo từng cấp địa lý."""
+    fq = qualified_table(cfg, "v_nso_provincial")
+    bounds = execute_query(conn, f"SELECT min(year) AS min_year, max(year) AS max_year FROM {fq}")
+    seasons_df = execute_query(
+        conn,
+        f"SELECT DISTINCT geo_level, season, season_label_vi FROM {fq} "
+        "WHERE geo_level IS NOT NULL AND season IS NOT NULL",
+    )
+    min_year = int(bounds.iloc[0]["min_year"]) if not bounds.empty and pd.notna(bounds.iloc[0]["min_year"]) else 1995
+    max_year = int(bounds.iloc[0]["max_year"]) if not bounds.empty and pd.notna(bounds.iloc[0]["max_year"]) else 2024
+
+    order_index = {code: idx for idx, code in enumerate(_NSO_SEASON_ORDER)}
+    seasons_by_geo: dict[str, list[tuple[str, str]]] = {}
+    if not seasons_df.empty:
+        grouped: dict[str, dict[str, str]] = {}
+        for _, row in seasons_df.iterrows():
+            geo = str(row["geo_level"]).strip()
+            code = str(row["season"]).strip()
+            raw_lbl = row["season_label_vi"]
+            lbl = str(raw_lbl).strip() if pd.notna(raw_lbl) and str(raw_lbl).strip() else code
+            if geo and code:
+                grouped.setdefault(geo, {})[code] = lbl
+        for geo, code_map in grouped.items():
+            ordered_codes = sorted(code_map.keys(), key=lambda c: (order_index.get(c, len(_NSO_SEASON_ORDER)), c))
+            seasons_by_geo[geo] = [(c, code_map[c]) for c in ordered_codes]
+
+    for geo in ("province", "region"):
+        if not seasons_by_geo.get(geo):
+            seasons_by_geo[geo] = list(_NSO_DEFAULT_SEASONS)
+
+    return {
+        "min_year": min_year,
+        "max_year": max_year,
+        "seasons_by_geo": seasons_by_geo,
+    }
+
+
 def get_nso_provincial(
     conn: Any,
     cfg: ServingConfig,
@@ -201,6 +248,7 @@ def get_fao_production(
     _append_range(clauses, params, "year", year_min, year_max)
     if country_only:
         clauses.append("is_country_scope = TRUE")
+        clauses.append("area_code <> '159'")
     if core_only:
         clauses.append("is_core_asia_5 = TRUE")
     sql = (
@@ -209,7 +257,14 @@ def get_fao_production(
         "paired_valid, paired_production_t, paired_area_ha "
         f"FROM {fq}{_where_sql(clauses)} ORDER BY year, area_name_vi"
     )
-    return execute_query(conn, sql, params)
+    df = execute_query(conn, sql, params)
+    if not df.empty and "area_code" in df.columns and "area_name_vi" in df.columns:
+        df = df.copy()
+        df["area_name_vi"] = [
+            labels.localize_country_name(code, name)
+            for code, name in zip(df["area_code"].tolist(), df["area_name_vi"].tolist())
+        ]
+    return df
 
 
 def get_sua_components(
@@ -285,13 +340,29 @@ def get_usda_price_reference(
         "observation_present, numeric_present "
         f"FROM {fq}{_where_sql(clauses)} ORDER BY reference_year, reference_period, location"
     )
-    return execute_query(conn, sql, params)
+    df = execute_query(conn, sql, params)
+    if not df.empty and "commodity_class" in df.columns and "commodity_class_vi" in df.columns:
+        df = df.copy()
+        df["commodity_class_vi"] = [
+            labels.localize_usda_commodity_class(raw, cur)
+            for raw, cur in zip(df["commodity_class"].tolist(), df["commodity_class_vi"].tolist())
+        ]
+    return df
 
 
 def get_vn_quote_options(conn: Any, cfg: ServingConfig) -> dict[str, Any]:
     fq = qualified_table(cfg, "v_vn_quote")
     bounds = execute_query(conn, f"SELECT min(year) AS min_year, max(year) AS max_year FROM {fq}")
-    markets_df = execute_query(conn, f"SELECT DISTINCT market FROM {fq} WHERE market IS NOT NULL ORDER BY market")
+    markets_df = execute_query(
+        conn,
+        f"SELECT market, COUNT(*) AS cnt FROM {fq} WHERE market IS NOT NULL GROUP BY market ORDER BY market",
+    )
+    mkt_cmd_df = execute_query(
+        conn,
+        f"SELECT market, commodity, COUNT(*) AS cnt FROM {fq} "
+        "WHERE market IS NOT NULL AND commodity IS NOT NULL "
+        "GROUP BY market, commodity ORDER BY cnt DESC, commodity",
+    )
     commodities_df = execute_query(
         conn, f"SELECT DISTINCT commodity FROM {fq} WHERE commodity IS NOT NULL ORDER BY commodity"
     )
@@ -300,10 +371,40 @@ def get_vn_quote_options(conn: Any, cfg: ServingConfig) -> dict[str, Any]:
     )
     min_year = int(bounds.iloc[0]["min_year"]) if not bounds.empty and pd.notna(bounds.iloc[0]["min_year"]) else 2021
     max_year = int(bounds.iloc[0]["max_year"]) if not bounds.empty and pd.notna(bounds.iloc[0]["max_year"]) else 2026
+
+    raw_markets = markets_df["market"].astype(str).tolist() if not markets_df.empty else []
+    market_counts = (
+        dict(zip(markets_df["market"].astype(str).tolist(), markets_df["cnt"].astype(int).tolist()))
+        if not markets_df.empty and "cnt" in markets_df.columns
+        else {}
+    )
+    canonical_markets, market_variants = labels.build_vn_market_variants(raw_markets, market_counts)
+    raw_to_canonical = {
+        raw: canonical
+        for canonical, variants in market_variants.items()
+        for raw in variants
+    }
+
+    market_commodities: dict[str, list[str]] = {}
+    if not mkt_cmd_df.empty:
+        cmd_counts: dict[str, dict[str, int]] = {}
+        for _, row in mkt_cmd_df.iterrows():
+            canon = labels.canonicalize_vn_market(row["market"], raw_to_canonical)
+            cmd = str(row["commodity"])
+            cnt = int(row["cnt"]) if "cnt" in mkt_cmd_df.columns and pd.notna(row["cnt"]) else 1
+            cmd_counts.setdefault(canon, {})
+            cmd_counts[canon][cmd] = cmd_counts[canon].get(cmd, 0) + cnt
+        for canon, counts_by_cmd in cmd_counts.items():
+            market_commodities[canon] = [
+                c for c, _ in sorted(counts_by_cmd.items(), key=lambda kv: (-kv[1], kv[0]))
+            ]
+
     return {
         "min_year": min_year,
         "max_year": max_year,
-        "markets": markets_df["market"].astype(str).tolist() if not markets_df.empty else [],
+        "markets": canonical_markets,
+        "market_variants": market_variants,
+        "market_commodities": market_commodities,
         "commodities": commodities_df["commodity"].astype(str).tolist() if not commodities_df.empty else [],
         "price_types": price_types_df["price_type"].astype(str).tolist() if not price_types_df.empty else [],
     }
@@ -330,7 +431,11 @@ def get_vn_quote(
         "information_source, price_vnd_kg, days_since_previous_quote, series_label "
         f"FROM {fq}{_where_sql(clauses)} ORDER BY date DESC, market, commodity"
     )
-    return execute_query(conn, sql, params)
+    df = execute_query(conn, sql, params)
+    if not df.empty and "market" in df.columns:
+        df = df.copy()
+        df["market"] = df["market"].map(labels.canonicalize_vn_market)
+    return df
 
 
 def get_trade_vn_bilateral(
@@ -356,7 +461,14 @@ def get_trade_vn_bilateral(
         "is_core_7_partners, quantity_t, value_usd, unit_value_usd_t, paired_quantity_t, paired_value_usd "
         f"FROM {fq}{_where_sql(clauses)} ORDER BY year DESC, value_usd DESC NULLS LAST"
     )
-    return execute_query(conn, sql, params)
+    df = execute_query(conn, sql, params)
+    if not df.empty and "partner_code" in df.columns and "partner_name_vi" in df.columns:
+        df = df.copy()
+        df["partner_name_vi"] = [
+            labels.localize_country_name(code, name)
+            for code, name in zip(df["partner_code"].tolist(), df["partner_name_vi"].tolist())
+        ]
+    return df
 
 
 def get_forecast_predictions_1step(

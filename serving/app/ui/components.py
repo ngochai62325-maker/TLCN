@@ -43,7 +43,7 @@ MODEL_COLORS = {
 
 
 def fmt_num(value: Any, decimals: int = 1, suffix: str = "") -> str:
-    """Định dạng số dễ đọc; trả về '—' nếu NULL/NaN."""
+    """Định dạng số theo chuẩn quốc tế (`,` hàng nghìn, `.` thập phân); trả về '—' nếu NULL/NaN."""
     if value is None or (isinstance(value, float) and not math.isfinite(value)):
         return "—"
     try:
@@ -54,6 +54,19 @@ def fmt_num(value: Any, decimals: int = 1, suffix: str = "") -> str:
         return "—"
     formatted = f"{num:,.{decimals}f}"
     return f"{formatted}{suffix}"
+
+
+def fmt_int(value: Any, suffix: str = "") -> str:
+    """Định dạng số nguyên theo chuẩn quốc tế (`,` hàng nghìn); trả về '—' nếu NULL/NaN."""
+    if value is None or (isinstance(value, float) and not math.isfinite(value)):
+        return "—"
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return "—"
+    if not math.isfinite(num):
+        return "—"
+    return f"{int(round(num)):,}{suffix}"
 
 
 def _wrap_plotly_title(title: str, max_chars: int = 64) -> tuple[str, int]:
@@ -83,9 +96,11 @@ def style_plotly(
     show_legend: bool | None = None,
     legend_position: str = "bottom",
     legend_y: float | None = None,
-    title_max_chars: int = 64,
-    right_margin: int = 28,
+    title_max_chars: int = 60,
+    right_margin: int = 32,
     extra_top_margin: int = 0,
+    bottom_margin: int | None = None,
+    xaxis_tickformat: str | None = None,
 ) -> go.Figure:
     """Áp dụng giao diện Plotly thống nhất với tiêu đề nằm trong figure không đè biểu đồ/legend."""
     if show_legend is not None:
@@ -112,9 +127,9 @@ def style_plotly(
             font=dict(size=14, color="#0F172A"),
         )
         if has_legend and legend_position == "top":
-            top_margin = 92 + 22 * (n_lines - 1) + extra_top_margin
+            top_margin = 96 + 22 * (n_lines - 1) + extra_top_margin
         else:
-            top_margin = 62 + 22 * (n_lines - 1) + extra_top_margin
+            top_margin = 66 + 22 * (n_lines - 1) + extra_top_margin
     else:
         title_cfg = None
         top_margin = (52 if (has_legend and legend_position == "top") else 28) + extra_top_margin
@@ -129,9 +144,20 @@ def style_plotly(
             x=0.0,
             font=dict(size=11),
         )
-        bottom_margin = 48
+        default_bottom = 48
+    elif legend_position == "right":
+        legend_cfg = dict(
+            orientation="v",
+            title_text=None,
+            yanchor="top",
+            y=1.0 if legend_y is None else legend_y,
+            xanchor="left",
+            x=1.02,
+            font=dict(size=10.5),
+        )
+        default_bottom = 64
     else:
-        default_y = -0.22 if xaxis_title else -0.16
+        default_y = -0.30 if xaxis_title else -0.22
         legend_cfg = dict(
             orientation="h",
             title_text=None,
@@ -141,7 +167,18 @@ def style_plotly(
             x=0.0,
             font=dict(size=11),
         )
-        bottom_margin = 76 if has_legend else 48
+        default_bottom = 112 if has_legend else 48
+    resolved_bottom = default_bottom if bottom_margin is None else bottom_margin
+
+    xaxis_cfg: dict[str, Any] = dict(
+        title=dict(text=xaxis_title, standoff=10) if xaxis_title else None,
+        automargin=True,
+        showgrid=False,
+        linecolor="#CBD5E1",
+        zeroline=False,
+    )
+    if xaxis_tickformat:
+        xaxis_cfg["tickformat"] = xaxis_tickformat
 
     fig.update_layout(
         title=title_cfg,
@@ -151,16 +188,10 @@ def style_plotly(
         paper_bgcolor="#FFFFFF",
         hovermode=hovermode,
         showlegend=has_legend,
-        margin=dict(l=48, r=right_margin, t=top_margin, b=bottom_margin, autoexpand=True),
+        margin=dict(l=48, r=right_margin, t=top_margin, b=resolved_bottom, autoexpand=True),
         legend=legend_cfg,
         font=dict(family="sans-serif", size=12, color="#1E293B"),
-        xaxis=dict(
-            title=dict(text=xaxis_title, standoff=10) if xaxis_title else None,
-            automargin=True,
-            showgrid=False,
-            linecolor="#CBD5E1",
-            zeroline=False,
-        ),
+        xaxis=xaxis_cfg,
         yaxis=dict(
             title=dict(text=yaxis_title, standoff=10) if yaxis_title else None,
             automargin=True,
@@ -182,9 +213,11 @@ def render_plotly_chart(
     show_legend: bool | None = None,
     legend_position: str = "bottom",
     legend_y: float | None = None,
-    title_max_chars: int = 64,
-    right_margin: int = 28,
+    title_max_chars: int = 60,
+    right_margin: int = 32,
     extra_top_margin: int = 0,
+    bottom_margin: int | None = None,
+    xaxis_tickformat: str | None = None,
     key: str | None = None,
 ) -> None:
     """Render biểu đồ Plotly có tiêu đề bên trong figure và cô lập lỗi theo từng biểu đồ."""
@@ -202,13 +235,33 @@ def render_plotly_chart(
             title_max_chars=title_max_chars,
             right_margin=right_margin,
             extra_top_margin=extra_top_margin,
+            bottom_margin=bottom_margin,
+            xaxis_tickformat=xaxis_tickformat,
         )
         st.plotly_chart(
             fig,
-            use_container_width=True,
+            width="stretch",
             config={"displaylogo": False, "responsive": True},
             key=key,
         )
+
+
+def render_dataframe(
+    df: pd.DataFrame,
+    *,
+    column_config: dict[str, Any] | None = None,
+    column_order: list[str] | None = None,
+    key: str | None = None,
+) -> None:
+    """Hiển thị bảng dữ liệu rộng hết khung với chuẩn API Streamlit 1.69 (`width='stretch'`)."""
+    st.dataframe(
+        df,
+        width="stretch",
+        hide_index=True,
+        column_config=column_config,
+        column_order=column_order,
+        key=key,
+    )
 
 
 def render_download_csv(

@@ -1,4 +1,4 @@
-"""Trang 8: Dự báo Đa bước 1–6T, Năm 2026 & Kiểm định Chống rò rỉ DQ19."""
+"""Trang 8: Dự báo Đa bước 1–6T & Triển vọng Năm 2026."""
 from __future__ import annotations
 
 import pandas as pd
@@ -6,27 +6,36 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from services import labels
 from ui.cache import (
-    cached_dq19_reports,
     cached_forecast_direct_vs_recursive,
     cached_forecast_future_2026,
     cached_forecast_mh_metrics,
     cached_forecast_mh_predictions,
     run_safe_query,
 )
-from ui.components import MODEL_COLORS, PALETTE, fmt_num, hex_to_rgba, render_download_csv, render_empty_notice, render_plotly_chart
+from ui.components import (
+    MODEL_COLORS,
+    PALETTE,
+    fmt_num,
+    hex_to_rgba,
+    render_dataframe,
+    render_download_csv,
+    render_empty_notice,
+    render_guardrail_note,
+    render_plotly_chart,
+)
 
-st.title("Dự báo Đa bước 1–6T, Năm 2026 & Kiểm định DQ19")
-st.caption("Nguồn: 4 bảng đa bước trong `iceberg.bi_serving` + báo cáo JSON DQ19 (read-only mount `/data/forecast`).")
+st.title("Dự báo Đa bước 1–6T & Năm 2026")
+st.caption("Nguồn: 4 bảng dự báo đa bước trong `iceberg.bi_serving`.")
 
-tab_2026, tab_mh, tab_dq19 = st.tabs([
+tab_2026, tab_mh = st.tabs([
     "Dự báo 01–06/2026 (CI 95%)",
     "Backtest h=1..6 & Direct vs Recursive",
-    "Kiểm định Chống rò rỉ DQ19",
 ])
 
 with tab_2026:
-    c1, c2 = st.columns([1, 2])
+    c1, c2 = st.columns([1.1, 2])
     strat_26 = c1.radio(
         "Chiến lược dự báo",
         options=["direct", "recursive"],
@@ -34,6 +43,7 @@ with tab_2026:
         horizontal=True,
         key="f26_strat",
     )
+    strat_26_label = "Trực tiếp (Direct)" if strat_26 == "direct" else "Đệ quy (Recursive)"
     df_26 = run_safe_query(cached_forecast_future_2026, strategy=strat_26)
     if df_26 is None:
         st.stop()
@@ -42,6 +52,8 @@ with tab_2026:
     else:
         df_26 = df_26.copy()
         df_26["month_date"] = pd.to_datetime(df_26["month_date"])
+        df_26["pi_method_vi"] = df_26["pi_method"].map(labels.localize_pi_method)
+        df_26["origin_label"] = df_26["origin_month_key"].map(labels.format_month_key)
         models_26 = df_26[["model_name", "model_label_vi"]].drop_duplicates().to_dict("records")
         lbl_26 = {r["model_name"]: r["model_label_vi"] for r in models_26}
         default_m26 = [m for m in ["sarimax_exog", "sarima", "xgb_competitor"] if m in lbl_26] or list(lbl_26.keys())[:2]
@@ -52,14 +64,14 @@ with tab_2026:
         if not sub_26.empty:
             lead_model = "sarimax_exog" if "sarimax_exog" in sub_26["model_name"].unique() else sub_26["model_name"].iloc[0]
             lead_df = sub_26[sub_26["model_name"] == lead_model].sort_values("horizon")
-            k1, k2, k3, k4 = st.columns(4)
+            k1, k2, k3, k4 = st.columns([1.3, 1.0, 1.0, 1.35])
             k1.metric("Mô hình tiêu điểm", lbl_26.get(lead_model, lead_model))
-            k2.metric("Dự báo 01/2026 (h=1)", fmt_num(lead_df.iloc[0]["predicted_usd_t"], 1, " USD/t"))
-            k3.metric("Dự báo 06/2026 (h=6)", fmt_num(lead_df.iloc[-1]["predicted_usd_t"], 1, " USD/t"))
+            k2.metric("Dự báo 01/2026 (h=1)", fmt_num(lead_df.iloc[0]["predicted_usd_t"], 1, " USD/tấn"))
+            k3.metric("Dự báo 06/2026 (h=6)", fmt_num(lead_df.iloc[-1]["predicted_usd_t"], 1, " USD/tấn"))
             if pd.notna(lead_df.iloc[-1]["lower_95"]) and pd.notna(lead_df.iloc[-1]["upper_95"]):
                 k4.metric(
                     "Khoảng tin cậy 95% (06/2026)",
-                    f"{fmt_num(lead_df.iloc[-1]['lower_95'], 0)} – {fmt_num(lead_df.iloc[-1]['upper_95'], 0)}",
+                    f"{fmt_num(lead_df.iloc[-1]['lower_95'], 1)} – {fmt_num(lead_df.iloc[-1]['upper_95'], 1)} USD/tấn",
                 )
             else:
                 k4.metric("Khoảng tin cậy 95% (06/2026)", "—")
@@ -92,17 +104,37 @@ with tab_2026:
                 )
             render_plotly_chart(
                 fig_26,
-                f"Quỹ đạo dự báo giá gạo VN 5% tấm (01–06/2026) — {'Direct' if strat_26 == 'direct' else 'Recursive'}",
+                f"Quỹ đạo dự báo giá gạo VN 5% tấm (01–06/2026) — {strat_26_label}",
                 "USD/tấn",
                 "Tháng dự báo",
-                height=450,
-                title_max_chars=74,
+                height=480,
+                legend_y=-0.30,
+                title_max_chars=58,
+                xaxis_tickformat="%m/%Y",
             )
         else:
             render_empty_notice("Chọn ít nhất 1 mô hình.")
 
-        st.dataframe(sub_26, use_container_width=True, hide_index=True)
-        render_download_csv(sub_26, f"forecast_future_2026_{strat_26}.csv", key="dl_f26")
+        render_dataframe(
+            sub_26,
+            column_order=["month_date", "horizon", "model_label_vi", "strategy_vi", "origin_label", "predicted_usd_t", "lower_95", "upper_95", "pi_method_vi"],
+            column_config={
+                "month_date": st.column_config.DateColumn("Tháng dự báo", format="MM/YYYY"),
+                "horizon": st.column_config.NumberColumn("Bước (tháng)", format="%d"),
+                "model_label_vi": st.column_config.TextColumn("Mô hình"),
+                "strategy_vi": st.column_config.TextColumn("Chiến lược"),
+                "origin_label": st.column_config.TextColumn("Mốc gốc"),
+                "predicted_usd_t": st.column_config.NumberColumn("Dự báo (USD/tấn)", format="%,.2f"),
+                "lower_95": st.column_config.NumberColumn("Cận dưới 95%", format="%,.2f"),
+                "upper_95": st.column_config.NumberColumn("Cận trên 95%", format="%,.2f"),
+                "pi_method_vi": st.column_config.TextColumn("Phương pháp CI"),
+            },
+        )
+        render_download_csv(
+            sub_26.drop(columns=["pi_method_vi", "origin_label"], errors="ignore"),
+            f"forecast_future_2026_{strat_26}.csv",
+            key="dl_f26",
+        )
 
 with tab_mh:
     m1, m2, m3 = st.columns(3)
@@ -112,6 +144,7 @@ with tab_mh:
         format_func=lambda s: "Trực tiếp (Direct)" if s == "direct" else "Đệ quy (Recursive)",
         key="mh_strat",
     )
+    strat_mh_label = "Trực tiếp" if strat_mh == "direct" else "Đệ quy"
     horizon_mh = m2.slider("Độ xa dự báo (horizon h, tháng)", min_value=1, max_value=6, value=3, key="mh_h")
     df_mh_metrics = run_safe_query(cached_forecast_mh_metrics, strategy=strat_mh)
     df_dvr = run_safe_query(cached_forecast_direct_vs_recursive)
@@ -161,173 +194,142 @@ with tab_mh:
         )
         render_plotly_chart(
             fig_bt,
-            f"Backtest h={int(horizon_mh)} tháng ({strat_mh}) — {lbl_mh.get(sel_mh_model, sel_mh_model)}",
+            f"Backtest h={int(horizon_mh)} tháng ({strat_mh_label}) — {lbl_mh.get(sel_mh_model, sel_mh_model)}",
             "USD/tấn",
             "Tháng",
-            height=430,
-            title_max_chars=74,
+            height=470,
+            legend_y=-0.30,
+            title_max_chars=58,
+            xaxis_tickformat="%m/%Y",
         )
 
     col_h1, col_h2 = st.columns(2)
     with col_h1:
-        mm_sub = df_mh_metrics[df_mh_metrics["eval_period"] == sel_ep] if sel_ep else df_mh_metrics
+        mm_sub = df_mh_metrics[df_mh_metrics["eval_period"] == sel_ep].copy() if sel_ep else df_mh_metrics.copy()
         if not mm_sub.empty:
-            heat_metric = st.selectbox("Chỉ số Heatmap", ["mae", "mase_vs_naive_h", "mape"], format_func=str.upper, key="mh_heat")
+            heat_metric_map = {
+                "mae": "MAE (USD/tấn)",
+                "mase_vs_naive_h": "MASE (so với Naive)",
+                "mape": "MAPE (%)",
+            }
+            heat_metric = st.selectbox(
+                "Chỉ số Heatmap",
+                list(heat_metric_map.keys()),
+                format_func=lambda k: heat_metric_map[k],
+                key="mh_heat",
+            )
             piv_h = mm_sub.pivot_table(index="model_label_vi", columns="horizon", values=heat_metric, aggfunc="first")
+            piv_h = piv_h.reindex(columns=sorted(piv_h.columns))
+            piv_h.columns = [str(int(c)) for c in piv_h.columns]
             fig_h = px.imshow(
                 piv_h,
                 text_auto=".2f",
                 aspect="auto",
-                color_continuous_scale="Tealgrn_r",
-                labels=dict(x="Horizon (tháng)", y="Mô hình", color=heat_metric.upper()),
+                color_continuous_scale="YlGnBu",
+                labels=dict(x="Bước dự báo (tháng)", y="Mô hình", color=heat_metric_map[heat_metric]),
             )
+            fig_h.update_xaxes(type="category", dtick=1)
+            fig_h.update_traces(textfont=dict(size=12))
             render_plotly_chart(
                 fig_h,
-                f"Heatmap {heat_metric.upper()} theo Mô hình × Horizon ({sel_ep_label})",
+                f"Heatmap {heat_metric_map[heat_metric]} theo Mô hình × Bước ({sel_ep_label})",
                 "Mô hình",
-                "Horizon",
-                height=390,
+                "Bước dự báo (tháng)",
+                height=420,
                 hovermode="closest",
                 show_legend=False,
                 extra_top_margin=8,
-                title_max_chars=46,
+                title_max_chars=38,
             )
         else:
             render_empty_notice()
 
     with col_h2:
-        dvr_sub = df_dvr[df_dvr["eval_period"] == sel_ep] if sel_ep else df_dvr
+        dvr_sub = df_dvr[df_dvr["eval_period"] == sel_ep].copy() if sel_ep else df_dvr.copy()
         if not dvr_sub.empty:
+            dvr_sub["winner_vi"] = dvr_sub["winner"].map(labels.localize_winner)
             dvr_h = dvr_sub[dvr_sub["horizon"] == int(horizon_mh)]
+            max_mae = float(pd.concat([dvr_h["direct_mae"], dvr_h["recursive_mae"]]).dropna().max()) if not dvr_h.empty else 0.0
             fig_dvr = go.Figure()
-            fig_dvr.add_trace(go.Bar(x=dvr_h["model_label_vi"], y=dvr_h["direct_mae"], name="Direct MAE", marker_color=PALETTE["teal"]))
-            fig_dvr.add_trace(go.Bar(x=dvr_h["model_label_vi"], y=dvr_h["recursive_mae"], name="Recursive MAE", marker_color=PALETTE["gold"]))
-            fig_dvr.update_layout(barmode="group")
+            fig_dvr.add_trace(
+                go.Bar(
+                    x=dvr_h["model_label_vi"],
+                    y=dvr_h["direct_mae"],
+                    name="Trực tiếp (MAE)",
+                    marker_color=PALETTE["teal"],
+                    text=dvr_h["direct_mae"].map(lambda v: f"{v:.1f}"),
+                    textposition="outside",
+                    cliponaxis=False,
+                )
+            )
+            fig_dvr.add_trace(
+                go.Bar(
+                    x=dvr_h["model_label_vi"],
+                    y=dvr_h["recursive_mae"],
+                    name="Đệ quy (MAE)",
+                    marker_color=PALETTE["gold"],
+                    text=dvr_h["recursive_mae"].map(lambda v: f"{v:.1f}"),
+                    textposition="outside",
+                    cliponaxis=False,
+                )
+            )
+            fig_dvr.update_layout(
+                barmode="group",
+                yaxis=dict(rangemode="tozero", range=[0, max_mae * 1.22] if max_mae > 0 else None),
+            )
             render_plotly_chart(
                 fig_dvr,
-                f"So sánh Direct vs Recursive MAE (h={int(horizon_mh)}, {sel_ep_label})",
-                "MAE (USD/t)",
+                f"So sánh Trực tiếp vs Đệ quy MAE (h={int(horizon_mh)}, {sel_ep_label})",
+                "MAE (USD/tấn)",
                 "Mô hình",
-                height=410,
+                height=440,
                 hovermode="x",
                 legend_position="top",
-                title_max_chars=46,
+                title_max_chars=38,
             )
         else:
             render_empty_notice()
 
-    st.subheader("Bảng đối chiếu Direct vs Recursive (`forecast_direct_vs_recursive`)")
-    st.dataframe(dvr_sub if not df_dvr.empty else df_dvr, use_container_width=True, hide_index=True)
-    render_download_csv(dvr_sub if not df_dvr.empty else df_dvr, f"direct_vs_recursive_{sel_ep or 'all'}.csv", key="dl_dvr")
+    st.subheader("Bảng đối chiếu Trực tiếp vs Đệ quy")
+    dvr_tbl = dvr_sub if not df_dvr.empty else df_dvr
+    render_dataframe(
+        dvr_tbl,
+        column_order=["horizon", "model_label_vi", "eval_period_vi", "n_months", "direct_mae", "recursive_mae", "delta_mae_rec_minus_dir", "winner_vi"],
+        column_config={
+            "horizon": st.column_config.NumberColumn("Bước (tháng)", format="%d"),
+            "model_label_vi": st.column_config.TextColumn("Mô hình"),
+            "eval_period_vi": st.column_config.TextColumn("Giai đoạn"),
+            "n_months": st.column_config.NumberColumn("Số tháng", format="%d"),
+            "direct_mae": st.column_config.NumberColumn("MAE Trực tiếp", format="%.2f"),
+            "recursive_mae": st.column_config.NumberColumn("MAE Đệ quy", format="%.2f"),
+            "delta_mae_rec_minus_dir": st.column_config.NumberColumn("Chênh lệch (ĐQ − TT)", format="%.2f"),
+            "winner_vi": st.column_config.TextColumn("Tốt hơn"),
+        },
+    )
+    render_download_csv(
+        dvr_tbl.drop(columns=["winner_vi"], errors="ignore"),
+        f"direct_vs_recursive_{sel_ep or 'all'}.csv",
+        key="dl_dvr",
+    )
+    render_guardrail_note(
+        "Lưu ý: Mô hình Naive (bước ngẫu nhiên giữ nguyên giá mốc gốc ŷ(t+h) = y(t)) và SARIMA đơn biến có dự báo đa bước đồng nhất về mặt toán học ở cả hai chiến lược nên luôn Hòa (chênh lệch = 0); tại h=1 mọi mô hình đều Hòa vì 1 bước là như nhau. Sự khác biệt Trực tiếp vs Đệ quy chỉ phát sinh từ h=2..6 trên 3 mô hình có biến trễ/ngoại sinh (XGBoost Cơ bản, XGBoost Đối thủ, SARIMAX Ngoại sinh)."
+    )
 
-    with st.expander("Bảng sai số đa bước chi tiết (`forecast_multi_horizon_metrics`)"):
-        st.dataframe(mm_sub if not df_mh_metrics.empty else df_mh_metrics, use_container_width=True, hide_index=True)
-        render_download_csv(mm_sub if not df_mh_metrics.empty else df_mh_metrics, f"multi_horizon_metrics_{strat_mh}.csv", key="dl_mhm")
-
-with tab_dq19:
-    reports = cached_dq19_reports()
-    one_step = reports.get("one_step")
-    multi_h = reports.get("multi_horizon")
-
-    if not one_step and not multi_h:
-        st.warning(
-            f"Chưa tìm thấy báo cáo JSON DQ19 tại `{reports.get('audit_dir')}`. "
-            "Hãy kiểm tra volume `./exports/forecast:/data/forecast:ro` trong `compose.yaml` "
-            "hoặc chạy `python -m jobs.forecasting.run_pipeline --from mart --with-multi-horizon`."
+    with st.expander("Bảng sai số đa bước chi tiết"):
+        mm_tbl = mm_sub if not df_mh_metrics.empty else df_mh_metrics
+        render_dataframe(
+            mm_tbl,
+            column_order=["strategy_vi", "horizon", "model_label_vi", "eval_period_vi", "n_months", "mae", "rmse", "mape", "mase_vs_naive_h"],
+            column_config={
+                "strategy_vi": st.column_config.TextColumn("Chiến lược"),
+                "horizon": st.column_config.NumberColumn("Bước (tháng)", format="%d"),
+                "model_label_vi": st.column_config.TextColumn("Mô hình"),
+                "eval_period_vi": st.column_config.TextColumn("Giai đoạn"),
+                "n_months": st.column_config.NumberColumn("Số tháng", format="%d"),
+                "mae": st.column_config.NumberColumn("MAE (USD/tấn)", format="%.2f"),
+                "rmse": st.column_config.NumberColumn("RMSE (USD/tấn)", format="%.2f"),
+                "mape": st.column_config.NumberColumn("MAPE (%)", format="%.2f%%"),
+                "mase_vs_naive_h": st.column_config.NumberColumn("MASE (vs Naive)", format="%.4f"),
+            },
         )
-    else:
-        b1, b2, b3, b4 = st.columns(4)
-        s1_status = one_step.get("overall_status", "UNKNOWN") if one_step else "MISSING"
-        mh_status = multi_h.get("overall_status", "UNKNOWN") if multi_h else "MISSING"
-        b1.metric("DQ19 1-bước", s1_status)
-        b2.metric("DQ19 Đa bước (1–6T)", mh_status)
-        if one_step and "mart_dq19" in one_step:
-            b3.metric("Lỗi rò rỉ dữ liệu (mart)", str(one_step["mart_dq19"].get("leakage_errors", "—")))
-        else:
-            b3.metric("Lỗi rò rỉ dữ liệu (mart)", "—")
-        if multi_h:
-            b4.metric("Độ trôi tham số SARIMA", fmt_num(multi_h.get("sarima_max_param_drift"), 4))
-        else:
-            b4.metric("Độ trôi tham số SARIMA", "—")
-
-        if one_step:
-            st.subheader("1. Kiểm định DQ19 — Pipeline 1-bước")
-            mart_q = one_step.get("mart_dq19", {})
-            sarima_q = one_step.get("sarima", {})
-            xgb_q = one_step.get("xgboost", {})
-            chal_q = one_step.get("challengers", {}).get("models", {})
-
-            summary_rows = [
-                {"Hạng mục": "Mart DQ19", "Trạng thái": mart_q.get("status", "—"), "Chi tiết": f"{mart_q.get('rows', '—')} dòng (train={mart_q.get('train_rows', '—')}, test={mart_q.get('test_rows', '—')}), leakage={mart_q.get('leakage_errors', '—')}"},
-                {"Hạng mục": "SARIMA", "Trạng thái": sarima_q.get("status", "—"), "Chi tiết": f"order={sarima_q.get('best_order')}, drift={sarima_q.get('max_param_drift_refit_false')}, cf_before={sarima_q.get('counterfactual_diff_before_or_at_perturb')}, cf_after={sarima_q.get('counterfactual_diff_after_perturb')}"},
-                {"Hạng mục": "XGBoost", "Trạng thái": xgb_q.get("status", "—"), "Chi tiết": f"train_max={xgb_q.get('train_max_usd_t')}, số folds TSCV={len(xgb_q.get('tscv_folds', []))}"},
-            ]
-            for m_name, m_info in chal_q.items():
-                summary_rows.append(
-                    {
-                        "Hạng mục": f"Challenger: {m_name}",
-                        "Trạng thái": one_step.get("challengers", {}).get("status", "—"),
-                        "Chi tiết": f"order={m_info.get('best_order')}, drift={m_info.get('max_param_drift_refit_false')}, cf_before={m_info.get('counterfactual_diff_before_or_at_perturb')}, cf_after={m_info.get('counterfactual_diff_after_perturb')}",
-                    }
-                )
-            st.dataframe(pd.DataFrame(summary_rows), use_container_width=True, hide_index=True)
-
-            folds = xgb_q.get("tscv_folds", [])
-            if folds:
-                fold_df = pd.DataFrame(
-                    [
-                        {
-                            "Fold": f["fold"],
-                            "Train": f"{f['train_range'][0]} → {f['train_range'][1]}",
-                            "Validation": f"{f['val_range'][0]} → {f['val_range'][1]}",
-                        }
-                        for f in folds
-                    ]
-                )
-                st.caption("Thiết lập 5-Fold Time Series Cross-Validation (Expanding Window)")
-                st.dataframe(fold_df, use_container_width=True, hide_index=True)
-                render_download_csv(fold_df, "dq19_tscv_folds.csv", key="dl_dq19_folds")
-
-        if multi_h:
-            st.subheader("2. Kiểm định DQ19 — Đa bước (Gap-CV & Counterfactual)")
-            gap_rows = [
-                {
-                    "Horizon": hk,
-                    "Gap (tháng)": info.get("gap"),
-                    "Train rows": info.get("train_rows"),
-                    "Không rò rỉ": "PASS" if info.get("leakage_free") else "FAIL",
-                }
-                for hk, info in multi_h.get("gap_cv_checks", {}).items()
-            ]
-            if gap_rows:
-                st.caption("Kiểm tra Gap-CV (khoảng đệm chống rò rỉ mục tiêu)")
-                st.dataframe(pd.DataFrame(gap_rows), use_container_width=True, hide_index=True)
-
-            cf_rows = []
-            for hk, info in multi_h.get("counterfactual_checks", {}).items():
-                cf_rows.append(
-                    {
-                        "Chiến lược": "Direct",
-                        "Horizon": hk,
-                        "XGB diff trước": info.get("xgb_competitor_diff_before"),
-                        "XGB diff sau": info.get("xgb_competitor_diff_after"),
-                        "SARIMAX diff trước": info.get("sarimax_exog_diff_before"),
-                        "SARIMAX diff sau": info.get("sarimax_exog_diff_after"),
-                    }
-                )
-            for hk, info in multi_h.get("recursive_checks", {}).get("counterfactual_checks", {}).items():
-                cf_rows.append(
-                    {
-                        "Chiến lược": "Recursive",
-                        "Horizon": hk,
-                        "XGB diff trước": info.get("xgb_competitor_diff_before"),
-                        "XGB diff sau": info.get("xgb_competitor_diff_after"),
-                        "SARIMAX diff trước": info.get("sarimax_exog_diff_before"),
-                        "SARIMAX diff sau": info.get("sarimax_exog_diff_after"),
-                    }
-                )
-            if cf_rows:
-                cf_df = pd.DataFrame(cf_rows)
-                st.caption("Kiểm định phản thực (Counterfactual Perturbation — kỳ vọng diff trước = 0.0)")
-                st.dataframe(cf_df, use_container_width=True, hide_index=True)
-                render_download_csv(cf_df, "dq19_counterfactual_checks.csv", key="dl_dq19_cf")
+        render_download_csv(mm_tbl, f"multi_horizon_metrics_{strat_mh}.csv", key="dl_mhm")

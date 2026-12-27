@@ -6,11 +6,20 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from services import labels
 from ui.cache import cached_forecast_metrics_1step, cached_forecast_predictions_1step, run_safe_query
-from ui.components import MODEL_COLORS, PALETTE, fmt_num, render_download_csv, render_empty_notice, render_plotly_chart
+from ui.components import (
+    MODEL_COLORS,
+    PALETTE,
+    fmt_num,
+    render_dataframe,
+    render_download_csv,
+    render_empty_notice,
+    render_plotly_chart,
+)
 
 st.title("Dự báo Giá gạo 1-bước & So sánh Mô hình")
-st.caption("Nguồn: `forecast_predictions_1step` & `forecast_metrics_1step` (mục tiêu: `rice_viet_namese_5`, giai đoạn kiểm thử 2023–2025).")
+st.caption("Chuỗi mục tiêu: Gạo Việt Nam 5% tấm (World Bank) — đánh giá ngoài mẫu theo từng giai đoạn kiểm thử 2023–2025.")
 
 df_metrics = run_safe_query(cached_forecast_metrics_1step)
 df_pred = run_safe_query(cached_forecast_predictions_1step)
@@ -36,16 +45,19 @@ sel_models = f2.multiselect(
     format_func=lambda m: model_label_map.get(m, m),
 )
 
-m_sub = df_metrics[df_metrics["eval_period"] == sel_period].sort_values("mae")
+m_sub = df_metrics[df_metrics["eval_period"] == sel_period].sort_values("mae").copy()
 p_sub = df_pred[df_pred["model_name"].isin(sel_models)].copy() if sel_models else df_pred.iloc[0:0]
-p_sub["month_date"] = pd.to_datetime(p_sub["month_date"])
+# Đồng bộ cả 2 biểu đồ đường và bảng chi tiết theo đúng giai đoạn đánh giá đang chọn.
+p_sub = labels.filter_predictions_by_eval_period(p_sub, sel_period)
+if not p_sub.empty:
+    p_sub["month_date"] = pd.to_datetime(p_sub["month_date"])
 
 if not m_sub.empty:
     best = m_sub.iloc[0]
-    k1, k2, k3, k4 = st.columns(4)
+    k1, k2, k3, k4 = st.columns([1.3, 1.0, 1.0, 1.0])
     k1.metric("Mô hình tốt nhất (MAE)", best["model_label_vi"])
-    k2.metric("MAE thấp nhất", fmt_num(best["mae"], 2, " USD/t"))
-    k3.metric("RMSE", fmt_num(best["rmse"], 2, " USD/t"))
+    k2.metric("MAE thấp nhất", fmt_num(best["mae"], 2, " USD/tấn"))
+    k3.metric("RMSE", fmt_num(best["rmse"], 2, " USD/tấn"))
     k4.metric("MAPE", fmt_num(best["mape"], 2, "%"))
 
 if not p_sub.empty:
@@ -60,7 +72,7 @@ if not p_sub.empty:
         go.Scatter(
             x=actual_df["month_date"],
             y=actual_df["actual_usd_t"],
-            name="Giá thực tế (USD/t)",
+            name="Giá thực tế (USD/tấn)",
             mode="lines+markers",
             line=dict(color="#0F172A", width=3),
         )
@@ -77,16 +89,23 @@ if not p_sub.empty:
         )
     render_plotly_chart(
         fig_line,
-        "So sánh Giá thực tế vs Dự báo 1-bước (2023–2025)",
+        f"So sánh Giá thực tế vs Dự báo 1-bước — {sel_period_label}",
         "USD/tấn",
         "Tháng",
-        height=450,
-        title_max_chars=74,
+        height=490,
+        legend_y=-0.30,
+        title_max_chars=58,
+        xaxis_tickformat="%m/%Y",
     )
 
 col_l, col_r = st.columns(2)
 with col_l:
-    metric_choice = st.selectbox("Chỉ số sai số so sánh", ["mae", "rmse", "mape"], format_func=str.upper)
+    metric_label_map = {
+        "mae": "MAE (USD/tấn)",
+        "rmse": "RMSE (USD/tấn)",
+        "mape": "MAPE (%)",
+    }
+    metric_choice = st.selectbox("Chỉ số sai số so sánh", list(metric_label_map.keys()), format_func=lambda k: metric_label_map[k])
     fig_bar = px.bar(
         m_sub.sort_values(metric_choice),
         x="model_label_vi",
@@ -94,19 +113,19 @@ with col_l:
         color="model_name",
         color_discrete_map=MODEL_COLORS,
         text_auto=".2f",
-        labels={"model_label_vi": "Mô hình", metric_choice: metric_choice.upper()},
+        labels={"model_label_vi": "Mô hình", metric_choice: metric_label_map[metric_choice]},
     )
     fig_bar.update_traces(cliponaxis=False)
     render_plotly_chart(
         fig_bar,
         f"So sánh {metric_choice.upper()} — {sel_period_label}",
-        metric_choice.upper(),
+        metric_label_map[metric_choice],
         "Mô hình",
-        height=400,
+        height=420,
         hovermode="x",
         show_legend=False,
         extra_top_margin=16,
-        title_max_chars=46,
+        title_max_chars=40,
     )
 
 with col_r:
@@ -116,24 +135,48 @@ with col_r:
             x="month_date",
             y="error_usd_t",
             color="model_label_vi",
-            labels={"month_date": "Tháng", "error_usd_t": "Sai số (Thực tế − Dự báo, USD/t)", "model_label_vi": "Mô hình"},
+            labels={"month_date": "Tháng", "error_usd_t": "Sai số (Thực tế − Dự báo, USD/tấn)", "model_label_vi": "Mô hình"},
         )
         fig_err.add_hline(y=0, line_dash="dot", line_color="#64748B")
         render_plotly_chart(
             fig_err,
-            "Diễn biến sai số dự báo theo tháng",
+            f"Diễn biến sai số dự báo theo tháng — {sel_period_label}",
             "USD/tấn",
             "Tháng",
-            height=420,
-            title_max_chars=46,
+            height=460,
+            legend_y=-0.30,
+            title_max_chars=40,
+            xaxis_tickformat="%m/%Y",
         )
     else:
         render_empty_notice("Chọn ít nhất một mô hình.")
 
-st.subheader("Bảng tổng hợp sai số (`forecast_metrics_1step`)")
-st.dataframe(m_sub, use_container_width=True, hide_index=True)
+st.subheader("Bảng tổng hợp sai số")
+render_dataframe(
+    m_sub,
+    column_order=["model_label_vi", "eval_period_vi", "n_months", "mae", "rmse", "mape"],
+    column_config={
+        "model_label_vi": st.column_config.TextColumn("Mô hình"),
+        "eval_period_vi": st.column_config.TextColumn("Giai đoạn đánh giá"),
+        "n_months": st.column_config.NumberColumn("Số tháng", format="%d"),
+        "mae": st.column_config.NumberColumn("MAE (USD/tấn)", format="%.2f"),
+        "rmse": st.column_config.NumberColumn("RMSE (USD/tấn)", format="%.2f"),
+        "mape": st.column_config.NumberColumn("MAPE (%)", format="%.2f%%"),
+    },
+)
 render_download_csv(m_sub, f"forecast_metrics_1step_{sel_period}.csv", key="dl_fc1_metrics")
 
-with st.expander("Bảng chi tiết dự báo từng tháng (`forecast_predictions_1step`)"):
-    st.dataframe(p_sub, use_container_width=True, hide_index=True)
-    render_download_csv(p_sub, "forecast_predictions_1step.csv", key="dl_fc1_pred")
+with st.expander("Bảng chi tiết dự báo từng tháng"):
+    render_dataframe(
+        p_sub,
+        column_order=["month_date", "model_label_vi", "actual_usd_t", "predicted_usd_t", "error_usd_t", "abs_pct_error"],
+        column_config={
+            "month_date": st.column_config.DateColumn("Tháng", format="MM/YYYY"),
+            "model_label_vi": st.column_config.TextColumn("Mô hình"),
+            "actual_usd_t": st.column_config.NumberColumn("Thực tế (USD/tấn)", format="%,.2f"),
+            "predicted_usd_t": st.column_config.NumberColumn("Dự báo (USD/tấn)", format="%,.2f"),
+            "error_usd_t": st.column_config.NumberColumn("Sai số (USD/tấn)", format="%.2f"),
+            "abs_pct_error": st.column_config.NumberColumn("APE (%)", format="%.2f%%"),
+        },
+    )
+    render_download_csv(p_sub, f"forecast_predictions_1step_{sel_period}.csv", key="dl_fc1_pred")

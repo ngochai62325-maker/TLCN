@@ -6,11 +6,20 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from services import labels
 from ui.cache import cached_sua_components, cached_usda_psd, run_safe_query
-from ui.components import PALETTE, fmt_num, render_download_csv, render_empty_notice, render_guardrail_note, render_plotly_chart
+from ui.components import (
+    PALETTE,
+    fmt_num,
+    render_dataframe,
+    render_download_csv,
+    render_empty_notice,
+    render_guardrail_note,
+    render_plotly_chart,
+)
 
 st.title("Cân đối Cung – Cầu & An ninh Lương thực (Việt Nam)")
-st.caption("Tách biệt hoàn toàn năm dương lịch (FAO SUA `v_sua_components`) và niên vụ canh tác (USDA PSD `v_usda_psd`).")
+st.caption("Tách biệt hoàn toàn năm dương lịch (FAO SUA) và niên vụ canh tác (USDA PSD).")
 
 tab_sua, tab_psd = st.tabs(["FAOSTAT SUA (Năm dương lịch 2010–2023)", "USDA PSD (Niên vụ 1960–2025)"])
 
@@ -34,10 +43,10 @@ with tab_sua:
             return float(row["value_t"].iloc[0]) if not row.empty and pd.notna(row["value_t"].iloc[0]) else None
 
         k1, k2, k3, k4 = st.columns(4)
-        k1.metric(f"Sản xuất gạo ({focus_y})", fmt_num((_val("5510") or 0) / 1e6, 2, " tr tấn") if _val("5510") is not None else "—")
-        k2.metric(f"Tiêu dùng lương thực ({focus_y})", fmt_num((_val("5141") or 0) / 1e6, 2, " tr tấn") if _val("5141") is not None else "—")
-        k3.metric(f"Tồn kho đầu kỳ ({focus_y})", fmt_num((_val("5113") or 0) / 1e6, 2, " tr tấn") if _val("5113") is not None else "—")
-        k4.metric(f"Biến động tồn kho ({focus_y})", fmt_num((_val("5071") or 0) / 1e6, 2, " tr tấn") if _val("5071") is not None else "—")
+        k1.metric(f"Sản xuất gạo ({focus_y})", fmt_num((_val("5510") or 0) / 1e6, 2, " triệu tấn") if _val("5510") is not None else "—")
+        k2.metric(f"Tiêu dùng lương thực ({focus_y})", fmt_num((_val("5141") or 0) / 1e6, 2, " triệu tấn") if _val("5141") is not None else "—")
+        k3.metric(f"Tồn kho đầu kỳ ({focus_y})", fmt_num((_val("5113") or 0) / 1e6, 2, " triệu tấn") if _val("5113") is not None else "—")
+        k4.metric(f"Biến động tồn kho ({focus_y})", fmt_num((_val("5071") or 0) / 1e6, 2, " triệu tấn") if _val("5071") is not None else "—")
 
         col_l, col_r = st.columns(2)
         with col_l:
@@ -54,13 +63,13 @@ with tab_sua:
             )
             render_plotly_chart(
                 fig_bar,
-                f"12 cấu phần SUA Việt Nam năm {focus_y} (giữ nguyên dấu +/-)",
+                f"{len(yr_plot)} cấu phần SUA Việt Nam năm {focus_y} (giữ nguyên dấu +/-)",
                 "Cấu phần",
                 "Triệu tấn",
-                height=440,
+                height=450,
                 hovermode="y unified",
                 show_legend=False,
-                title_max_chars=46,
+                title_max_chars=40,
             )
 
         with col_r:
@@ -85,27 +94,44 @@ with tab_sua:
                     "Diễn biến cấu phần SUA theo năm dương lịch",
                     "Triệu tấn",
                     "Năm",
-                    height=420,
-                    title_max_chars=46,
+                    height=460,
+                    title_max_chars=40,
                 )
             else:
                 render_empty_notice("Chọn ít nhất một chỉ tiêu.")
 
         render_guardrail_note(
             "`NO_SUM_OVER_TIME` cho tồn kho đầu kỳ (`5113`). `SIGNED_FLOW`: giữ nguyên dấu âm/dương của `Biến động tồn kho (5071)` "
-            "và `Sai số thống kê (5166)`, không lấy ABS."
+            "và `Sai số thống kê (5166)`, không lấy giá trị tuyệt đối."
         )
-        st.dataframe(sua, use_container_width=True, hide_index=True)
+        render_dataframe(
+            sua,
+            column_order=["year", "element_code", "metric_vi", "value_t", "unit"],
+            column_config={
+                "year": st.column_config.NumberColumn("Năm", format="%d"),
+                "element_code": st.column_config.TextColumn("Mã cấu phần"),
+                "metric_vi": st.column_config.TextColumn("Cấu phần"),
+                "value_t": st.column_config.NumberColumn("Giá trị (tấn)", format="%,.2f"),
+                "unit": st.column_config.TextColumn("Đơn vị"),
+            },
+        )
         render_download_csv(sua, "sua_components_vn.csv", key="dl_sua")
 
 with tab_psd:
-    my_range = st.slider("Khoảng niên vụ (Market Year)", min_value=1960, max_value=2025, value=(2000, 2025), key="psd_years")
+    my_range = st.slider("Khoảng năm niên vụ (MY)", min_value=1960, max_value=2025, value=(2000, 2025), key="psd_years")
     psd = run_safe_query(cached_usda_psd, my_range[0], my_range[1])
     if psd is None:
         st.stop()
     if psd.empty:
         render_empty_notice()
     else:
+        attr_vi_map = (
+            psd[["attribute", "attribute_vi"]]
+            .dropna(subset=["attribute"])
+            .drop_duplicates("attribute")
+            .set_index("attribute")["attribute_vi"]
+            .to_dict()
+        )
         piv = psd.pivot_table(index="market_year", columns="attribute", values="value", aggfunc="first").sort_index()
         if piv.empty:
             render_empty_notice("Không có dữ liệu PSD hợp lệ để tạo bảng cân đối.")
@@ -120,10 +146,10 @@ with tab_psd:
             stu_latest = (end_stk / dom_cons * 100.0) if (end_stk is not None and dom_cons and dom_cons > 0) else None
 
             p1, p2, p3, p4 = st.columns(4)
-            p1.metric(f"Sản xuất ({latest_my})", fmt_num((_psd_val("Production") or 0) / 1e6, 2, " tr tấn") if _psd_val("Production") is not None else "—")
-            p2.metric(f"Tiêu dùng nội địa ({latest_my})", fmt_num((dom_cons or 0) / 1e6, 2, " tr tấn") if dom_cons is not None else "—")
-            p3.metric(f"Tồn kho cuối kỳ ({latest_my})", fmt_num((end_stk or 0) / 1e6, 2, " tr tấn") if end_stk is not None else "—")
-            p4.metric(f"Stocks-to-Use ({latest_my})", fmt_num(stu_latest, 1, "%"))
+            p1.metric(f"Sản xuất ({latest_my})", fmt_num((_psd_val("Production") or 0) / 1e6, 2, " triệu tấn") if _psd_val("Production") is not None else "—")
+            p2.metric(f"Tiêu dùng nội địa ({latest_my})", fmt_num((dom_cons or 0) / 1e6, 2, " triệu tấn") if dom_cons is not None else "—")
+            p3.metric(f"Tồn kho cuối kỳ ({latest_my})", fmt_num((end_stk or 0) / 1e6, 2, " triệu tấn") if end_stk is not None else "—")
+            p4.metric(f"Tỷ lệ dự trữ ({latest_my})", fmt_num(stu_latest, 1, "%"))
 
             c1, c2 = st.columns(2)
             with c1:
@@ -140,7 +166,7 @@ with tab_psd:
                         go.Scatter(
                             x=piv.index,
                             y=piv[col] / 1e6,
-                            name=col,
+                            name=attr_vi_map.get(col, col),
                             mode="lines+markers",
                             line=dict(color=color_map.get(col, PALETTE["purple"]), width=2.2),
                         )
@@ -149,9 +175,9 @@ with tab_psd:
                     fig_bal,
                     "Cân đối sản xuất, tiêu dùng & tồn kho theo niên vụ (MY)",
                     "Triệu tấn",
-                    "Market Year",
-                    height=420,
-                    title_max_chars=46,
+                    "Năm niên vụ (MY)",
+                    height=450,
+                    title_max_chars=40,
                 )
 
             with c2:
@@ -161,7 +187,7 @@ with tab_psd:
                         go.Scatter(
                             x=stu_series.index,
                             y=stu_series.values,
-                            name="Stocks-to-Use (%)",
+                            name="Tỷ lệ dự trữ (%)",
                             mode="lines+markers",
                             fill="tozeroy",
                             line=dict(color=PALETTE["gold"], width=2.2),
@@ -169,15 +195,15 @@ with tab_psd:
                     )
                     render_plotly_chart(
                         fig_stu,
-                        "Tỷ lệ dự trữ Stocks-to-Use (%)",
+                        "Tỷ lệ dự trữ cuối kỳ / tiêu dùng (%)",
                         "%",
-                        "Market Year",
-                        height=420,
+                        "Năm niên vụ (MY)",
+                        height=450,
                         show_legend=False,
-                        title_max_chars=46,
+                        title_max_chars=40,
                     )
                 else:
-                    render_empty_notice("Thiếu cột Ending Stocks hoặc Domestic Consumption.")
+                    render_empty_notice("Thiếu dữ liệu Tồn kho cuối kỳ hoặc Tiêu dùng nội địa.")
 
             trade_cols = [c for c in ["Exports", "TY Exports", "Imports", "TY Imports", "TY Imp. from U.S."] if c in piv.columns]
             if trade_cols:
@@ -188,23 +214,37 @@ with tab_psd:
                         go.Scatter(
                             x=piv.index,
                             y=piv[col] / 1e6,
-                            name=col,
+                            name=attr_vi_map.get(col, col),
                             mode="lines",
                             line=dict(width=2.2, dash=dash),
                         )
                     )
                 render_plotly_chart(
                     fig_tr,
-                    "So sánh dòng thương mại Niên vụ (MY) và Năm thương mại (TY) — không cộng gộp",
+                    "So sánh thương mại Niên vụ (MY) và Năm thương mại (TY)",
                     "Triệu tấn",
-                    "Market Year",
-                    height=420,
-                    title_max_chars=74,
+                    "Năm niên vụ (MY)",
+                    height=460,
+                    legend_position="top",
+                    extra_top_margin=16,
+                    title_max_chars=60,
                 )
 
         render_guardrail_note(
-            "Không trộn `market_year` của USDA PSD với `calendar_year` của NSO/FAO. Không cộng tồn kho qua các niên vụ (`NO_SUM_OVER_TIME`), "
-            "không cộng `TY Imp. from U.S.` vào `TY Imports`, và không cộng `Exports (MY)` với `TY Exports (TY)`."
+            "Không trộn năm niên vụ của USDA PSD với năm dương lịch của NSO/FAO. Không cộng tồn kho qua các niên vụ, "
+            "không cộng Nhập khẩu từ Mỹ vào Tổng nhập khẩu năm TM, và không cộng Xuất khẩu (MY) với Xuất khẩu (TY)."
         )
-        st.dataframe(psd, use_container_width=True, hide_index=True)
+        psd_disp = psd.copy()
+        psd_disp["unit_vi"] = psd_disp["unit"].map(labels.localize_unit)
+        render_dataframe(
+            psd_disp,
+            column_order=["market_year", "crop_year", "attribute_vi", "value", "unit_vi"],
+            column_config={
+                "market_year": st.column_config.NumberColumn("Năm niên vụ", format="%d"),
+                "crop_year": st.column_config.TextColumn("Niên vụ"),
+                "attribute_vi": st.column_config.TextColumn("Chỉ tiêu"),
+                "value": st.column_config.NumberColumn("Giá trị", format="%,.2f"),
+                "unit_vi": st.column_config.TextColumn("Đơn vị"),
+            },
+        )
         render_download_csv(psd, "usda_psd_vn.csv", key="dl_psd")

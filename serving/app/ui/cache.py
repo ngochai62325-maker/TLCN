@@ -14,14 +14,12 @@ from services import (
     TrinoConnectionError,
     check_health,
     create_connection,
-    load_dq19_reports,
     queries,
 )
 
 logger = logging.getLogger(f"{ROOT_LOGGER_NAME}.cache")
 
 CACHE_TTL_SECONDS = 300
-AUDIT_CACHE_TTL_SECONDS = 120
 
 
 @st.cache_resource
@@ -100,6 +98,11 @@ def cached_nso_seasonal(year_min: int | None = None, year_max: int | None = None
 @st.cache_data(ttl=CACHE_TTL_SECONDS, show_spinner=False)
 def cached_nso_yield(year_min: int | None = None, year_max: int | None = None):
     return queries.get_nso_reported_yield(get_connection(), get_config(), year_min, year_max)
+
+
+@st.cache_data(ttl=CACHE_TTL_SECONDS, show_spinner=False)
+def cached_nso_provincial_options() -> dict[str, Any]:
+    return queries.get_nso_provincial_options(get_connection(), get_config())
 
 
 @st.cache_data(ttl=CACHE_TTL_SECONDS, show_spinner=False)
@@ -216,8 +219,3 @@ def cached_forecast_future_2026(strategy: str | None = None):
 @st.cache_data(ttl=CACHE_TTL_SECONDS, show_spinner=False)
 def cached_forecast_direct_vs_recursive(eval_period: str | None = None):
     return queries.get_forecast_direct_vs_recursive(get_connection(), get_config(), eval_period=eval_period)
-
-
-@st.cache_data(ttl=AUDIT_CACHE_TTL_SECONDS, show_spinner=False)
-def cached_dq19_reports() -> dict[str, Any]:
-    return load_dq19_reports(get_config().forecast_audit_dir)

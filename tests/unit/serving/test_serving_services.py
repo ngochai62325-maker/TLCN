@@ -24,6 +24,7 @@ from services import (  # noqa: E402
     TableNotReadyError,
     TrinoConnectionError,
     check_health,
+    labels,
     load_dq19_reports,
     qualified_table,
     queries,
@@ -206,3 +207,127 @@ def test_load_dq19_reports_real_and_missing_dirs(tmp_path):
     bad_dir.mkdir()
     (bad_dir / "dq19_cross_audit_report.json").write_text("{not valid json", encoding="utf-8")
     assert load_dq19_reports(bad_dir)["one_step"] is None
+
+
+def test_fao_excludes_china_composite_and_localizes_countries():
+    cfg = ServingConfig()
+
+    def _handler(sql, params):
+        return (
+            [
+                "year", "area_code", "area_name", "area_name_vi", "is_core_asia_5", "is_country_scope",
+                "production_t", "area_ha", "reported_yield_kg_ha", "computed_yield_kg_ha",
+                "paired_valid", "paired_production_t", "paired_area_ha",
+            ],
+            [
+                (2023, "156", "China, mainland", "Trung Quốc", False, True, 206.0, 28.0, 7.3, 7.3, True, 206.0, 28.0),
+                (2023, "158", "China, Taiwan Province of", "China, Taiwan Province of", False, True, 1.4, 0.2, 7.0, 7.0, True, 1.4, 0.2),
+                (2023, "380", "Italy", "Italy", False, True, 1.2, 0.2, 6.0, 6.0, True, 1.2, 0.2),
+                (2023, "724", "Spain", "Spain", False, True, 0.5, 0.1, 5.0, 5.0, True, 0.5, 0.1),
+                (2023, "068", "Bolivia (Plurinational State of)", "Bolivia (Plurinational State of)", False, True, 0.6, 0.1, 6.0, 6.0, True, 0.6, 0.1),
+            ],
+        )
+
+    conn = _FakeConn(_handler)
+    df = queries.get_fao_production(conn, cfg, year_min=2023, year_max=2023, country_only=True)
+    sql, _ = conn.calls[-1]
+    assert "area_code <> '159'" in sql
+    mapped = dict(zip(df["area_code"], df["area_name_vi"]))
+    assert mapped["156"] == "Trung Quốc"
+    assert mapped["158"] == "Đài Loan (Trung Quốc)"
+    assert mapped["380"] == "Ý"
+    assert mapped["724"] == "Tây Ban Nha"
+    assert mapped["068"] == "Bolivia"
+
+
+def test_usda_price_frame_handles_title_case_and_chronological_order():
+    raw = pd.DataFrame([
+        {"reference_year": 2018, "reference_period": "April", "location_vi": "Thái Lan", "commodity_class": "10-PERCENT BROKEN", "commodity_class_vi": "10-PERCENT BROKEN", "price_usd_t": 420.0},
+        {"reference_year": 2018, "reference_period": "January", "location_vi": "Thái Lan", "commodity_class": "10-PERCENT BROKEN", "commodity_class_vi": "10-PERCENT BROKEN", "price_usd_t": 400.0},
+        {"reference_year": 2018, "reference_period": "December", "location_vi": "Thái Lan", "commodity_class": "10-PERCENT BROKEN", "commodity_class_vi": "10-PERCENT BROKEN", "price_usd_t": 410.0},
+        {"reference_year": 2018, "reference_period": "MARKETING", "location_vi": "Thái Lan", "commodity_class": "10-PERCENT BROKEN", "commodity_class_vi": "10-PERCENT BROKEN", "price_usd_t": 405.0},
+    ])
+
+    monthly, _ = labels.prepare_usda_price_frame(raw, "monthly")
+    assert len(monthly) == 3
+    assert monthly["period_label"].tolist() == ["01/2018", "04/2018", "12/2018"]
+    assert pd.api.types.is_datetime64_any_dtype(monthly["time_axis"])
+
+    marketing, _ = labels.prepare_usda_price_frame(raw, "marketing")
+    assert len(marketing) == 1
+    assert marketing["period_label"].tolist() == ["Niên vụ 2018"]
+
+    combined, ordered_labels = labels.prepare_usda_price_frame(raw, "all")
+    assert len(combined) == 4
+    assert ordered_labels == ["01/2018", "04/2018", "12/2018", "NV 2018"]
+    assert labels.localize_usda_commodity_class("10-PERCENT BROKEN") == "Gạo 10% tấm"
+    assert labels.localize_usda_commodity_class("SUPER KERNAL BASMATI") == "Gạo Super Kernel Basmati"
+
+
+def test_vn_market_variants_and_eval_period_filter():
+    canonical, variants = labels.build_vn_market_variants(
+        ["An Giang", "Hậu GIang", "Hậu Giang"],
+        counts={"An Giang": 4159, "Hậu GIang": 12, "Hậu Giang": 708},
+    )
+    assert canonical == ["An Giang", "Hậu Giang"]
+    assert variants["Hậu Giang"] == ["Hậu GIang", "Hậu Giang"]
+    assert labels.canonicalize_vn_market("Hậu GIang") == "Hậu Giang"
+
+    preds = pd.DataFrame({
+        "month_key": [202301, 202312, 202401, 202512],
+        "predicted_usd_t": [450.0, 620.0, 600.0, 355.0],
+    })
+    assert labels.filter_predictions_by_eval_period(preds, "2023")["month_key"].tolist() == [202301, 202312]
+    assert labels.filter_predictions_by_eval_period(preds, "2024-2025")["month_key"].tolist() == [202401, 202512]
+    assert len(labels.filter_predictions_by_eval_period(preds, "2023-2025")) == 4
+    assert labels.format_month_key(201001) == "01/2010"
+
+
+def test_nso_provincial_options_returns_only_existing_seasons_in_order():
+    cfg = ServingConfig()
+
+    def _handler(sql, params):
+        if "min(year)" in sql:
+            return ["min_year", "max_year"], [(1995, 2024)]
+        return (
+            ["geo_level", "season", "season_label_vi"],
+            [
+                ("province", "main_season", "Vụ mùa"),
+                ("province", "winter_spring", "Đông xuân"),
+                ("province", "summer_autumn_autumn_winter", "Hè thu và Thu đông"),
+                ("province", "annual", "Cả năm"),
+                ("region", "summer_autumn_autumn_winter", "Hè thu và Thu đông"),
+                ("region", "annual", "Cả năm"),
+                ("region", "main_season", "Vụ mùa"),
+                ("region", "winter_spring", "Đông xuân"),
+            ],
+        )
+
+    opts = queries.get_nso_provincial_options(_FakeConn(_handler), cfg)
+    assert opts["min_year"] == 1995
+    assert opts["max_year"] == 2024
+    expected = [
+        ("annual", "Cả năm"),
+        ("winter_spring", "Đông xuân"),
+        ("summer_autumn_autumn_winter", "Hè thu và Thu đông"),
+        ("main_season", "Vụ mùa"),
+    ]
+    assert opts["seasons_by_geo"]["province"] == expected
+    assert opts["seasons_by_geo"]["region"] == expected
+    assert all(code != "summer_autumn" for code, _ in opts["seasons_by_geo"]["province"])
+    assert all(code != "summer_autumn" for code, _ in opts["seasons_by_geo"]["region"])
+
+
+def test_filter_valid_vn_quotes_excludes_zero_and_scale_outliers():
+    raw = pd.DataFrame(
+        {
+            "price_vnd_kg": [0.0, 7.3, 26.5, 1000.0, 3650.0, 4900.0, 44000.0, None],
+            "market": ["Kiên Giang", "Đồng Tháp", "Thái Bình", "Kiên Giang", "Kiên Giang", "An Giang", "Cần Thơ", "An Giang"],
+        }
+    )
+    snapshot = raw.copy()
+    filtered, excluded = labels.filter_valid_vn_quotes(raw)
+    assert excluded == 4
+    assert filtered["price_vnd_kg"].dropna().tolist() == [3650.0, 4900.0, 44000.0]
+    assert filtered["price_vnd_kg"].isna().sum() == 1
+    assert raw.equals(snapshot)

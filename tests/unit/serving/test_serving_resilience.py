@@ -48,6 +48,21 @@ def test_no_widget_passes_invalid_horizontal_kwarg():
     assert not offenders, f"Widget không hỗ trợ horizontal: {offenders}"
 
 
+def test_no_deprecated_use_container_width_in_serving_app():
+    py_files = sorted(SERVING_APP.rglob("*.py"))
+    assert py_files
+    offenders: list[str] = []
+    for py_file in py_files:
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            for kw in node.keywords:
+                if kw.arg == "use_container_width":
+                    offenders.append(f"{py_file.relative_to(ROOT)}:{node.lineno}")
+    assert not offenders, f"Còn dùng use_container_width (đã deprecated): {offenders}"
+
+
 def test_logging_utils_never_imports_streamlit_or_ui():
     src = (SERVING_APP / "logging_utils.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
@@ -217,8 +232,9 @@ def test_style_plotly_internal_title_wrapping_and_margins(monkeypatch):
     assert t_cfg["text"] == wrapped
     assert fig_multi.updated["showlegend"] is True
     assert fig_multi.updated["legend"]["yanchor"] == "top"
+    assert fig_multi.updated["legend"]["y"] <= -0.28
     assert fig_multi.updated["margin"]["t"] >= 62 + 22 * (n_lines - 1)
-    assert fig_multi.updated["margin"]["b"] >= 76
+    assert fig_multi.updated["margin"]["b"] >= 96
     assert fig_multi.updated["yaxis"]["title"]["text"] == "Triệu tấn"
     assert fig_multi.updated["xaxis"]["title"]["text"] == "Năm"
 

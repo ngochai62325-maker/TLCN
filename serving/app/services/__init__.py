@@ -15,7 +15,7 @@ from .db import (
     qualified_table,
     validate_identifier,
 )
-from . import queries
+from . import labels, queries
 
 __all__ = [
     "ALLOWED_TABLES",
@@ -27,6 +27,7 @@ __all__ = [
     "check_health",
     "create_connection",
     "execute_query",
+    "labels",
     "load_dq19_reports",
     "qualified_table",
     "queries",
